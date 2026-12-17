@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /api/
+Disallow: /gate
+Disallow: /manage/
+Disallow: /pay/
+Disallow: /t/
+Disallow: /tickets

@@ -1,0 +1,21 @@
+# Local Claude Code instructions, skills and agents
+CLAUDE.md
+.claude/
+# Our planning notes
+notes/
+
+# Node keys, wallets, databases and secrets: never commit
+fiber/
+data/
+.env*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+*.pem
+*.key
+
+node_modules/
+dist/
+*.log
+.vercel

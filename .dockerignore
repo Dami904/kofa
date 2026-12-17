@@ -1,0 +1,17 @@
+# Never send keys, wallets, databases or local notes into an image or to the host
+**/.env*
+fiber/
+data/
+notes/
+CLAUDE.md
+.vercel/
+.claude/
+.git/
+node_modules/
+dist/
+**/*.log
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.pem
+**/*.key

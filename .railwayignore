@@ -1,0 +1,17 @@
+# What `railway up` must never upload: keys, wallets, databases, local notes
+**/.env*
+fiber/
+data/
+notes/
+CLAUDE.md
+.vercel/
+.claude/
+.git/
+node_modules/
+dist/
+**/*.log
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.pem
+**/*.key

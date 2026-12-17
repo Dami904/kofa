@@ -1,0 +1,59 @@
+{
+  "name": "kofa",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite web",
+    "build": "vite build web",
+    "server": "node --env-file-if-exists=.env server/index.ts",
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "test:guards": "node scripts/mutate.mjs",
+    "live:tokens": "node scripts/tokens.mjs",
+    "live:tokens:check": "node scripts/tokens-check.mjs",
+    "live:node:organizer": "node scripts/node.mjs organizer",
+    "live:node:guest": "node scripts/node.mjs guest",
+    "live:addresses": "node scripts/addresses.mjs",
+    "live:channel": "node scripts/channel.mjs",
+    "deploy:start": "node scripts/start.mjs",
+    "deploy:hide": "node --env-file-if-exists=.env scripts/hide.ts",
+    "live:balances": "node scripts/balances.mjs",
+    "live:locks": "node scripts/spike.mjs",
+    "live:restart": "node scripts/spike-restart.mjs",
+    "live:public": "node scripts/spike-public.mjs",
+    "live:timeout": "node scripts/spike-timeout.mjs",
+    "live:days": "node scripts/spike-days.mjs",
+    "live:probe": "node scripts/probe.mjs",
+    "live:e2e": "node scripts/e2e.ts"
+  },
+  "dependencies": {
+    "@biscuit-auth/biscuit-wasm": "^0.7.0",
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@hono/node-server": "^2.1.13",
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.5.0",
+    "hono": "^5.0.3",
+    "jsqr": "^1.4.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.98.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@11.21.0",
+  "engines": {
+    "node": ">=24.2"
+  }
+}

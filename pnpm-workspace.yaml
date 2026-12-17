@@ -1,0 +1,2 @@
+# Flat node_modules: pnpm's nested folders can pass Windows' 260-character path limit.
+nodeLinker: hoisted

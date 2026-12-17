@@ -1,0 +1,59 @@
+# Hosting and settings
+
+## Hosting
+
+The live copy has two parts:
+
+- **The website is on Vercel**, which builds the pages on every push to `main`. [vercel.json](../vercel.json) sends `/api` on to the backend.
+- **The backend is on Railway:** one container with the server and both testnet nodes. [Dockerfile](../Dockerfile) builds it and `scripts/start.mjs` starts it. It also serves the pages, so it works without Vercel.
+
+### Backend
+
+1. It needs one disk mounted at `/data` and exactly one copy running. Node keys, passwords, channel state and the database are all there; they are made on the first start.
+2. Two copies of a Fiber node with the same keys can lose channel funds. Don't scale it, and don't restore an old copy of the disk.
+3. After the first start the log says `fund_these_testnet_wallets` with two addresses. Send test CKB to both from [the faucet](https://faucet.nervos.org) (at least 599 to the guest and 200 to the organizer); the channel then opens by itself.
+
+First deploy on Railway: make a project with an empty service, attach a volume at `/data`, set `PORT=8787` and `PROXY_KEY`, generate a domain for port 8787, then `railway up`. The server refuses to start on Railway without the volume.
+
+New Railway services ignore `railway.json`, so set these on the service: Dockerfile build, health check `/api/health` with 300 seconds, 60 seconds to shut down, no overlap between deploys, always restart, one copy, never sleep.
+
+Backend deploys are manual (`railway up`). The repository is not connected to Railway, so a push updates only the website. When a change touches both, deploy the backend first.
+
+### Website
+
+1. Put the backend's address in `vercel.json` (it appears twice).
+2. Set `PROXY_KEY` on Vercel to the same long random value as on Railway. With it, the backend trusts the visitor address Vercel passes on. Without it, limits on tries count all visitors as one.
+3. Link previews in chat apps need the event's name in the page, so `vercel.json` sends known preview bots to the backend.
+
+## Taking an event off the public pages
+
+Anyone can create an event. To remove a bad one from the home page and the public record for good, run this where the database is (on Railway, open a shell in the service with `railway ssh`), with the part of its address after `/e/`:
+
+```bash
+pnpm deploy:hide rooftop-jazz-8ebe67
+```
+
+Tickets already sold still work. The organizer can't undo it.
+
+## Settings
+
+Set as environment variables. Only `ORGANIZER_TOKEN` (and `GUEST_TOKEN`, with the test wallet on) is required, and you never type it: `pnpm live:tokens` writes both to `.env`, and the hosted copy makes its own at start.
+
+| Name | Default | Meaning |
+|---|---|---|
+| `ORGANIZER_RPC`, `ORGANIZER_TOKEN` | `http://127.0.0.1:8227`, none | Organizer's Fiber node and its access token |
+| `GUEST_RPC`, `GUEST_TOKEN` | `http://127.0.0.1:8237`, none | Demo wallet's node and token |
+| `ORGANIZER_P2P` | `/ip4/127.0.0.1/tcp/8228` | Where the demo wallet connects to the organizer |
+| `DEMO_WALLET` | on | `off` removes the demo wallet |
+| `DB_FILE` | `data/kofa.db` | Database file |
+| `HOST`, `PORT` | `127.0.0.1`, `8787` | Where the server listens |
+| `TRUST_PROXY` | off | `1` when behind a proxy that sets `x-forwarded-for` |
+| `PROXY_KEY` | none | Shared with the website's host, so limits on tries count each visitor |
+| `WEB_DIR` | `dist` | Built web pages (`pnpm build`) |
+| `FIBER_HOME`, `FIBER_BIN` | `fiber/`, `fiber/bin/fnn.exe` | Where node folders live and which node program to run |
+| `LOG` | on | `off` silences logs |
+| `BASE` | `http://127.0.0.1:8787/api` | Site that `pnpm live:e2e` runs against |
+
+The container changes these: `FIBER_HOME=/data/fiber`, `FIBER_BIN=/opt/fnn/fnn`, `DB_FILE=/data/kofa.db`, `HOST=0.0.0.0`, `TRUST_PROXY=1`.
+
+The server refuses to start if its token could send money out of the organizer's node.
