@@ -1,0 +1,17 @@
+# What a `vercel` upload from a PC must never include. The site normally builds from GitHub, which has none of these
+**/.env*
+fiber/
+data/
+notes/
+CLAUDE.md
+.vercel/
+.claude/
+.git/
+node_modules/
+dist/
+**/*.log
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.pem
+**/*.key
