@@ -4,7 +4,9 @@
 - **Alerts.** Nothing tells us if the hosted copy stops or the channel fails to open; you have to read its log.
 - **High availability.** One container, one disk. A redeploy or crash takes the site down for about a minute; money is not affected, scans wait.
 - **Offline gate.** The scanner needs to reach our server. If only the payment node is down, guests still get in and the money is collected later.
-- **Fair draws, stablecoin prices, passing a ticket to a chosen person.**
+- **Withdrawals.** Ticket money collects in the organizer node of the Kofa site that sold the ticket. There is no button yet that sends an organizer their share.
+- **Stablecoin prices.** Tickets are priced in CKB, whose value moves.
+- **Fair draws, passing a ticket to a chosen person.**
 
 ## Built, with limits
 - **One channel of 499 test CKB, never topped up.** Money only flows from the demo wallet to the organizer, so after about that much in paid tickets the demo wallet stops working.
@@ -29,7 +31,6 @@
 - **Room for about 120 unfinished payments** at a time across all events.
 
 ## Not checked yet
-- Opening the channel on the hosted copy with real test coins.
 - Locks actually held for days. Two 12-day test locks are running since 17 December.
 - Real phones and cameras. QR reading is only tested on computer-made blurry, dark, grainy and tilted pictures, and the gate page only with pasted codes.
 - Screen readers. Pages use labelled controls and plain HTML, but no one has tested them with one.

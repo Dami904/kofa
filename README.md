@@ -143,7 +143,7 @@ Putting it online, and every setting: [hosting](docs/HOSTING.md).
 - **Guests need a Fiber wallet** outside this demo. This is the biggest thing in the way of real use.
 - **Pay at the door works up to 12 days ahead**, because a Fiber lock lasts 14 days at most.
 - **No-shows cost the organizer the sale.** That is the trade for guests trusting them.
-- **One organizer node per server.** To hold their own money, organizers run their own copy.
+- **One organizer node per server, and no withdraw button yet.** To hold their own money, organizers run their own copy. Payouts to an organizer's own wallet come next, then stablecoin prices.
 - **Not tested yet** on many real phone cameras, or with locks held for a full 12 days (two are running).
 
 More: [limitations](docs/LIMITATIONS.md) · [threat model](docs/THREAT_MODEL.md) · [what we measured about Fiber](docs/API_NOTES.md)

@@ -47,7 +47,7 @@ Set as environment variables. Only `ORGANIZER_TOKEN` (and `GUEST_TOKEN`, with th
 | `DEMO_WALLET` | on | `off` removes the demo wallet |
 | `DB_FILE` | `data/kofa.db` | Database file |
 | `HOST`, `PORT` | `127.0.0.1`, `8787` | Where the server listens |
-| `TRUST_PROXY` | off | `1` when behind a proxy that sets `x-forwarded-for` |
+| `TRUST_PROXY` | off | `1` when behind a proxy that sets `x-real-ip` itself |
 | `PROXY_KEY` | none | Shared with the website's host, so limits on tries count each visitor |
 | `WEB_DIR` | `dist` | Built web pages (`pnpm build`) |
 | `FIBER_HOME`, `FIBER_BIN` | `fiber/`, `fiber/bin/fnn.exe` | Where node folders live and which node program to run |

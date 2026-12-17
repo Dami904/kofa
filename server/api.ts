@@ -37,17 +37,17 @@ async function body<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
 /**
- * Who is asking, for the limits on tries. The last forwarded address is the one our own host saw. When the website
- * (on another host) passes a request on, that is the website itself, so its private key lets it name the real visitor.
+ * Who is asking, for the limits on tries. `x-real-ip` is the address our own host saw (Railway sets it itself; its
+ * `x-forwarded-for` is different on every request). When the website on Vercel passes a request on, that address is
+ * Vercel's, so its private key lets it name the real visitor instead. Vercel overwrites whatever visitors send.
  */
 function visitor(c: Context, opts: { trustProxy?: boolean; proxyKey?: string }) {
-  const seen = opts.trustProxy ? (c.req.header("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean) : [];
   const key = c.req.header("x-kofa-proxy");
   if (opts.proxyKey && key && timingSafeEqual(digest(key), digest(opts.proxyKey))) {
-    const named = c.req.header("x-vercel-forwarded-for")?.split(",")[0]?.trim() || seen.at(-2);
+    const named = (c.req.header("x-vercel-forwarded-for") ?? c.req.header("x-forwarded-for"))?.split(",")[0]?.trim();
     if (named) return named;
   }
-  return seen.at(-1) || (c.env as { incoming?: { socket?: { remoteAddress?: string } } })?.incoming?.socket?.remoteAddress || "local";
+  return (opts.trustProxy && c.req.header("x-real-ip")) || (c.env as { incoming?: { socket?: { remoteAddress?: string } } })?.incoming?.socket?.remoteAddress || "local";
 }
 
 export function buildApi(app: Kofa, opts: { demo?: DemoWallet | null; trustProxy?: boolean; proxyKey?: string } = {}) {

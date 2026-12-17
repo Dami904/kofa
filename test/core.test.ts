@@ -459,12 +459,12 @@ describe("the public record", () => {
       for (let i = 0; i < n; i++) last = (await api.request("/api/events", { method: "POST", body: "{}", headers: headers(i) })).status;
       return last;
     };
-    const via = (ip: string) => () => ({ "x-kofa-proxy": proxyKey, "x-vercel-forwarded-for": ip, "x-forwarded-for": `${ip}, 9.9.9.9` });
+    const via = (ip: string) => () => ({ "x-kofa-proxy": proxyKey, "x-real-ip": "9.9.9.9", "x-forwarded-for": `${ip}, 10.0.0.${Math.random()}` });
     expect(await tries(11, via("1.1.1.1"))).toBe(429);
     expect(await tries(1, via("2.2.2.2"))).toBe(400); // another visitor isn't blocked by the first
     // Straight to the backend with made-up addresses and no key, or a wrong one: still one visitor.
-    expect(await tries(11, (i) => ({ "x-vercel-forwarded-for": `3.3.3.${i}`, "x-forwarded-for": `3.3.3.${i}, 8.8.8.8` }))).toBe(429);
-    expect(await tries(11, (i) => ({ "x-kofa-proxy": "wrong", "x-vercel-forwarded-for": `4.4.4.${i}`, "x-forwarded-for": `4.4.4.${i}, 7.7.7.7` }))).toBe(429);
+    expect(await tries(11, (i) => ({ "x-real-ip": "8.8.8.8", "x-vercel-forwarded-for": `3.3.3.${i}`, "x-forwarded-for": `3.3.3.${i}, 10.0.0.${i}` }))).toBe(429);
+    expect(await tries(11, (i) => ({ "x-kofa-proxy": "wrong", "x-real-ip": "7.7.7.7", "x-vercel-forwarded-for": `4.4.4.${i}`, "x-forwarded-for": `4.4.4.${i}, 10.0.0.${i}` }))).toBe(429);
   });
   it("adds up the whole record at most once every 5 seconds", async () => {
     const s = setup(), count = vi.spyOn(s.app, "record"), api = buildApi(s.app);
