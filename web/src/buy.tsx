@@ -75,7 +75,7 @@ export function EventPage({ slug }: { slug: string }) {
           </section>
         </div>
         <aside className="buybox">
-          <p className="price">{ckb(e.priceCkb, e.asset)}{e.asset === "CKB" && <LocalPrice ckb={e.priceCkb} />}</p>
+          <p className="price"><span className="amount">{ckb(e.priceCkb, e.asset)}</span>{e.asset === "CKB" && <LocalPrice ckb={e.priceCkb} />}</p>
           <p className="muted">{e.status === "cancelled" ? "This event was cancelled." : over ? "This event is over." : seatsText(e)}</p>
           {!over && e.status === "live" && <div className="meter" role="img" aria-label={`${e.capacity - e.left} of ${e.capacity} seats taken`}><i style={{ width: `${Math.round(((e.capacity - e.left) / e.capacity) * 100)}%` }} /></div>}
           <div className="howpay"><strong>{m.name}</strong><p>{m.short}</p></div>

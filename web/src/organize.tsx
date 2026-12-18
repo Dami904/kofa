@@ -56,8 +56,6 @@ export function NewEventPage() {
             <label className={f.cover === "" ? "on" : ""}><input type="radio" name="cover" checked={f.cover === ""} onChange={() => setF({ ...f, cover: "" })} /><span className="auto">Match my event</span></label>
             {COVERS.map((c) => <label key={c} className={f.cover === c ? "on" : ""}><input type="radio" name="cover" checked={f.cover === c} onChange={() => setF({ ...f, cover: c })} /><Pic cover={c} /><span>{COVER_NAMES[c]}</span></label>)}
           </div>
-          <p className="preview-label">How it will look</p>
-          <EventCard preview e={{ slug: "preview", title: f.title.trim() || "Your event name", description: "", venue: f.venue.trim() || "Where it happens", organizer: f.organizer, startsAt: Number.isFinite(start) ? start : Date.now(), endsAt: Number.isFinite(end) ? end : Date.now(), priceCkb: Number(f.priceCkb) || 0, capacity: Number(f.capacity) || 0, left: Number(f.capacity) || 0, perDevice: 1, mode: f.mode, status: "live", listed: true, asset: f.asset, cover: coverFor({ cover: f.cover, title: f.title, slug: "preview" }) }} />
         </fieldset>
         <fieldset><legend>Tickets</legend>
           <div className="three">
@@ -94,7 +92,7 @@ export function NewEventPage() {
       </form>
       <aside className="preview" aria-label="Preview">
         <p className="fine">How guests will see it</p>
-        <div className="stub big"><span className="stub-date"><b>{isNaN(start) ? "–" : new Date(start).getDate()}</b>{isNaN(start) ? "" : new Date(start).toLocaleDateString(undefined, { month: "short" })}</span><span className="stub-main"><strong>{f.title || "Your event"}</strong><span>{f.venue || "Venue"}</span><span>{isNaN(start) ? "" : day(start)}</span></span><span className="stub-price"><b>{ckb(Number(f.priceCkb) || 0, f.asset)}</b><span>{f.capacity} left</span></span></div>
+        <EventCard preview e={{ slug: "preview", title: f.title.trim() || "Your event name", description: "", venue: f.venue.trim() || "Where it happens", organizer: f.organizer, startsAt: Number.isFinite(start) ? start : Date.now(), endsAt: Number.isFinite(end) ? end : Date.now(), priceCkb: Number(f.priceCkb) || 0, capacity: Number(f.capacity) || 0, left: Number(f.capacity) || 0, perDevice: 1, mode: f.mode, status: "live", listed: true, asset: f.asset, cover: coverFor({ cover: f.cover, title: f.title, slug: "preview" }) }} />
         <p className="howpay"><strong>{modeWords(f.mode).name}</strong>{modeWords(f.mode).short}</p>
         {runs.length > 0 && <div className="runs"><p className="fine">Events you run from this browser</p>{runs.map((r) => <Link key={r.slug} href={`/manage/${r.slug}#${r.key}`}>{r.title}</Link>)}</div>}
       </aside>

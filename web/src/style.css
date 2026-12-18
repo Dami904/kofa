@@ -537,7 +537,6 @@ input:focus, textarea:focus { border-color: var(--indigo); outline: none; }
 .event-top .when { background: var(--paper); color: var(--ink); border-radius: 14px; padding: 8px 14px 6px; box-shadow: 0 4px 14px rgba(20,21,58,.25); }
 .event-card.preview { cursor: default; pointer-events: none; max-width: 380px; }
 .event-card.preview:hover { transform: none; border-color: transparent; }
-.preview-label { margin: 18px 0 8px; font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 
 .pagehead.has-pic { position: relative; isolation: isolate; overflow: hidden; }
 .pagehead-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
@@ -606,3 +605,13 @@ input:focus, textarea:focus { border-color: var(--indigo); outline: none; }
 .page > section + section, .page > .panel + .panel { margin-top: 24px; }
 .page > section.last { margin-top: 32px; }
 .foot-base a { margin-right: 18px; }
+
+/* The card under a page header tucks up into it. The header holds a picture now, which makes it a layer of its own, so keep the page above it. */
+.pagehead + .page { position: relative; z-index: 1; }
+
+/* A ticket row without a date block (My tickets): the name gets the room, not the 76px date column. */
+.stub:not(:has(.stub-date)) { grid-template-columns: 1fr auto; }
+
+/* Keep "2 CKB" together; the local-money estimate drops under it on narrow screens. */
+.price .amount { white-space: nowrap; }
+@media (max-width: 520px) { .price .localprice { display: block; margin: 4px 0 0; } }
