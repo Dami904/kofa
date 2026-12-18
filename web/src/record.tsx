@@ -10,8 +10,8 @@ export function RecordPage() {
   return (
     <main>
       <PageHead eyebrow="Public record" title="Where the money is" lead="Every public event on Kofa, and what happened to its ticket money. With pay at the door, organizers are paid only for guests who were let in." />
-      <p className="proof-link"><Link href="/proof">Every money move as a signed receipt you can check →</Link></p>
       <div className="wrap page">
+      <Link href="/proof" className="proof-card"><span><b>Check it yourself</b><small>Every money move, as a signed receipt your browser can verify</small></span><i aria-hidden="true">→</i></Link>
       {error && <Notice kind="bad">Couldn't refresh: {error.message}</Notice>}
       <div className="tiles four">
         <div className="tile"><span>Tickets</span><b>{t.sold}</b><em>{t.letIn} let in</em></div>

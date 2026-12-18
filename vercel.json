@@ -73,7 +73,7 @@
       "continue": true
     },
     {
-      "src": "/(tickets|gate|new|how|record|proof|pricing|wallet|fund|(e|pay|t|manage|claim)/[^/]+)",
+      "src": "/(tickets|gate|new|how|record|proof|pricing|organizers|trust|terms|wallet|fund|(e|pay|t|manage|claim)/[^/]+)",
       "dest": "/index.html"
     },
     {

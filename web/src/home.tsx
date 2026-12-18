@@ -170,7 +170,7 @@ export function Home() {
         <p className="eyebrow">Your money</p>
         <h2>Who holds your money before the show?</h2>
         <div className="sheet"><WhoHolds /></div>
-        <p className="after"><Link href="/record">See where the money is for every public event</Link></p>
+        <p className="after"><Link href="/record" className="btn line small">See where the money is for every public event</Link></p>
       </section>
 
       <section className="night band">
@@ -199,6 +199,7 @@ export function Home() {
         <div className="last">
           <div><h2>Running an event?</h2><p className="lead">Name it, price it, share the link. No account to make.</p></div>
           <Link href="/new" className="btn big">Sell tickets</Link>
+          <Link href="/organizers" className="btn ghost">How it works for organizers</Link>
         </div>
       </section>
     </main>

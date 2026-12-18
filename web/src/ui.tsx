@@ -54,11 +54,11 @@ export function Footer() {
           </div>
           <nav aria-label="Footer" className="foot-cols">
             <div><h2>Guests</h2><Link href="/#events">Find an event</Link><Link href="/tickets">My tickets</Link><Link href="/how">How it works</Link></div>
-            <div><h2>Organizers</h2><Link href="/new">Sell tickets</Link><Link href="/record">Where the money is</Link><Link href="/pricing">Pricing</Link></div>
+            <div><h2>Organizers</h2><Link href="/new">Sell tickets</Link><Link href="/organizers">For organizers</Link><Link href="/pricing">Pricing</Link><Link href="/record">Where the money is</Link></div>
             <div><h2>Built on</h2>{OUT.map(([words, href]) => <a key={href} href={href} target="_blank" rel="noreferrer">{words}</a>)}</div>
           </nav>
         </div>
-        <div className="foot-base"><a href="https://github.com/Dami904/kofa" target="_blank" rel="noreferrer">Source code</a><a href="#top" onClick={(e) => { e.preventDefault(); scrollTo({ top: 0, behavior: "smooth" }); }}>Back to top ↑</a></div>
+        <div className="foot-base"><Link href="/trust">Trust and safety</Link><Link href="/terms">Terms and privacy</Link><a href="https://github.com/Dami904/kofa" target="_blank" rel="noreferrer">Source code</a><a href="#top" onClick={(e) => { e.preventDefault(); scrollTo({ top: 0, behavior: "smooth" }); }}>Back to top ↑</a></div>
         <p className="wordmark" aria-hidden="true">KOFA</p>
       </div>
     </footer>

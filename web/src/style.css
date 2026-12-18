@@ -512,7 +512,14 @@ input:focus, textarea:focus { border-color: var(--indigo); outline: none; }
 .wallet .more { max-width: none; }
 
 .tablewrap { overflow-x: auto; }
-.proof-link { margin: 0 0 16px; }
+.proof-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; padding: 18px 22px; background: var(--paper); border: 2px solid var(--line); border-radius: var(--r-lg); color: var(--ink); text-decoration: none; box-shadow: var(--shadow); }
+.proof-card span { display: grid; gap: 2px; }
+.proof-card b { font-size: 18px; }
+.proof-card small { font-size: 15px; color: var(--muted); }
+.proof-card i { font-style: normal; font-size: 26px; color: var(--indigo); flex: none; transition: transform .2s; }
+.proof-card:hover { border-color: var(--indigo); color: var(--ink); }
+.proof-card:hover i { transform: translateX(4px); }
+@media (prefers-reduced-motion: reduce) { .proof-card i { transition: none; } .proof-card:hover i { transform: none; } }
 .codes { white-space: pre-wrap; margin: 8px 0 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .localprice { font-size: 0.45em; font-weight: 500; color: var(--muted, #667); margin-left: 6px; white-space: nowrap; }
@@ -582,3 +589,20 @@ input:focus, textarea:focus { border-color: var(--indigo); outline: none; }
 .cards3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
 .cards3 .card h2 { margin: 0 0 8px; font-size: 24px; }
 @media (max-width: 800px) { .cards3 { grid-template-columns: 1fr; } }
+
+/* Organizers, trust and terms pages. */
+.cards4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 20px 0 28px; }
+.cards4 .card h3, .cards3 .card h3 { margin: 0 0 6px; font-size: 19px; line-height: 1.25; }
+.cards4 .card p, .cards3 .card p { margin: 0; color: var(--muted); font-size: 16px; }
+@media (max-width: 1000px) { .cards4 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .cards4 { grid-template-columns: 1fr; } }
+.path.four { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 1000px) { .path.four { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .path.four { grid-template-columns: 1fr; } }
+.plain { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 10px; }
+.legal h3 { margin: 22px 0 6px; font-size: 19px; }
+.legal h3:first-of-type { margin-top: 12px; }
+.legal p { margin: 0; }
+.page > section + section, .page > .panel + .panel { margin-top: 24px; }
+.page > section.last { margin-top: 32px; }
+.foot-base a { margin-right: 18px; }

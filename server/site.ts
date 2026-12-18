@@ -24,7 +24,7 @@ const FUND_HEADERS = { ...HEADERS, "content-security-policy": FUND_CSP };
 const WALLET_HEADERS = { ...HEADERS, "content-security-policy": walletCsp(), "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" };
 
 const escape = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const PAGES = new Set(["", "e", "pay", "t", "tickets", "gate", "new", "manage", "how", "record", "claim", "wallet", "fund", "proof", "pricing"]);
+const PAGES = new Set(["", "e", "pay", "t", "tickets", "gate", "new", "manage", "how", "record", "claim", "wallet", "fund", "proof", "pricing", "organizers", "trust", "terms"]);
 
 /** What a chat app or a search engine sees. They don't run our scripts, so this has to be in the page itself. */
 function describePage(app: Kofa, at: string) {
