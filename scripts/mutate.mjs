@@ -1,10 +1,8 @@
 // Removes one safety check at a time, in a throwaway copy of the code, and confirms a test notices.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-const copy = "node_modules/.guards";
-fs.rmSync(copy, { recursive: true, force: true });
-for (const d of ["server", "shared", "scripts", "test"]) fs.cpSync(d, `${copy}/${d}`, { recursive: true });
-fs.cpSync("web/public", `${copy}/web/public`, { recursive: true });
+// Each run has its own copy, so a second run (or `--check`) can't delete the folder another run is using.
+const copy = `node_modules/.guards-${process.pid}`;
 // A cut applies to server/core.ts unless it names another file; each file has the test that must notice.
 const PAYOUT = "test/payout.test.ts";
 const TESTS = { "server/core.ts": "test/core.test.ts", "scripts/channel-step.ts": "test/channel.test.ts", "server/site.ts": "test/site.test.ts", "server/api.ts": "test/core.test.ts" };
@@ -13,7 +11,7 @@ const cuts = [
   ["private events off the home page", `where status = 'live' and listed = 1 and`, `where status = 'live' and`],
   ["private events off the record", `where e.listed = 1`, `where 1 = 1`],
   ["money on its way isn't called locked", `iif(o.status = 'ticketed', o.amount, 0)`, `iif(o.status in ('ticketed','collecting','releasing'), o.amount, 0)`],
-  ["refunds owed are shown", `iif(t.status = 'refund_owed', o.amount, 0)`, `0`],
+  ["refunds owed are shown", `iif(t.status = 'refund_owed', ifnull(d.amount, o.amount), 0)`, `0`],
   ["private addresses can't be guessed", `e.listed === false ? 12 : 3`, `3`],
   ["a database fault isn't 'not found'", `if (err instanceof Refusal && err.code === "not_found")`, `if (true)`, "server/site.ts"],
   ["a removed event isn't advertised", `if (e.listed < 0) return usual;`, ``, "server/site.ts"],
@@ -60,12 +58,12 @@ const cuts = [
   ["draw: entries capped", `e.capacity * DRAW_ENTRIES_PER_SEAT`, `1e9`, "server/core.ts", "test/draw.test.ts"],
   ["draw: needs pay at the door", `if (e.mode !== "door") throw new Refusal("bad_draw"`, `if (false) throw new Refusal("bad_draw"`, "server/core.ts", "test/draw.test.ts"],
   ["draw: seed stays private until the draw", `if (!e.drawn_at) return { commit };`, `if (false) return { commit };`, "server/core.ts", "test/draw.test.ts"],
-  ["draw: cancelling returns entries", `"update tickets set status = 'returned' where order_id = ? and status in ('valid','entry')"`, `"update tickets set status = 'returned' where order_id = ? and status = 'valid'"`, "server/core.ts", "test/draw.test.ts"],
+  ["draw: cancelling returns entries", `where order_id = ? and status in ('valid','entry')\`).run(o.id);\n      }`, `where order_id = ? and status = 'valid'\`).run(o.id);\n      }`, "server/core.ts", "test/draw.test.ts"],
   // The browser wallet and its hub
   ["hub: only WebSocket upgrades pass", `if ((req.headers.upgrade ?? "").toLowerCase() !== "websocket") return refuse`, `if (false) return refuse`, "server/hub.ts", "test/hub.test.ts"],
   ["hub: capped connections", `if (open >= max) {`, `if (false) {`, "server/hub.ts", "test/hub.test.ts"],
   ["hub: hint only for a ready channel to the organizer", `x.state.state_name === "ChannelReady" && x.enabled !== false && x.channel_outpoint && peerIdOf(x.pubkey) === organizerPeer`, `x.channel_outpoint`, "server/hub.ts", "test/hub.test.ts"],
-  ["wallet page only: isolation and wider policy", `c.req.path === "/wallet" ? WALLET_HEADERS : HEADERS`, `WALLET_HEADERS`, "server/site.ts", "test/site.test.ts"],
+  ["wallet page only: isolation and wider policy", `c.req.path === "/wallet" ? WALLET_HEADERS : c.req.path === "/fund"`, `true ? WALLET_HEADERS : c.req.path === "/fund"`, "server/site.ts", "test/site.test.ts"],
   ["test wallet counts only its own channel", `private mine = (pubkey: string) => !this.organizerPeer || peerIdOf(pubkey) === this.organizerPeer;`, `private mine = (_pubkey: string) => true;`, "server/demo.ts", "test/hub.test.ts"],
   ["backup: no weak passphrase", `if (passphrase.length < 10) throw`, `if (false) throw`, "shared/walletkeys.ts", "test/walletkeys.test.ts"],
   ["backup: only a Kofa backup", `if (!t.startsWith(PREFIX)) throw`, `if (false) throw`, "shared/walletkeys.ts", "test/walletkeys.test.ts"],
@@ -73,10 +71,64 @@ const cuts = [
   ["hub: quiet connections closed", "up.setTimeout(idleMs); socket.setTimeout?.(idleMs);", "", "server/hub.ts", "test/hub.test.ts"],
   ["wallet: failed only when Fiber says so", `if (status === "Failed") return`, `if (status === "Failed" || status === "Created") return`, "shared/walletpay.ts", "test/walletpay.test.ts"],
   ["wallet: locked only after a few looks", `status === "Inflight" && look >= 3`, `status === "Inflight"`, "shared/walletpay.ts", "test/walletpay.test.ts"],
-  ["wallet: lost answer is not a failure", "sendFailed && /not found/i.test(lookupError)", "sendFailed", "shared/walletpay.ts", "test/walletpay.test.ts"],
+  ["wallet: a payment handed over is never called failed on a lost answer", '.test(error) ? "failed" : "check";', '.test(error) ? "failed" : "failed";', "shared/walletpay.ts", "test/walletpay.test.ts"],
+  ["wallet: nothing handed over means failed", 'if (!handedOver) return "failed";', '', "shared/walletpay.ts", "test/walletpay.test.ts"],
+  ["wallet: route retried only on no path", 'if (n >= tries || !/no path found/i.test(String(e))) throw e;', 'if (n >= tries) throw e;', "shared/walletpay.ts", "test/walletpay.test.ts"],
+  ["wallet: route retries capped", 'if (n >= tries || !/no path found/i.test(String(e))) throw e;', 'if (!/no path found/i.test(String(e))) throw e;', "shared/walletpay.ts", "test/walletpay.test.ts"],
+  ["fund: hash saved before sending", "    s.save(hash);\n", "", "shared/fund.ts", "test/fund.test.ts"],
+  ["fund: one send at a time", "if (lock.busy) return { step: \"busy\" };", "", "shared/fund.ts", "test/fund.test.ts"],
+  ["fund: signed send kept as unknown", 'sendOutcome(hash !== null) === "unknown" && hash ?', 'false ?', "shared/fund.ts", "test/fund.test.ts"],
+  ["fund: saved send blocks until the chain answers", 'return now - p.at > PENDING_HOLD_MS ? "dropped" : "waiting";', 'return "dropped";', "shared/fund.ts", "test/fund.test.ts"],
+  ["fund: a send seen on chain is never dropped", 'if (status === "pending" || status === "proposed") return "waiting";', '', "shared/fund.ts", "test/fund.test.ts"],
   ["wallet: no closing while money is locked", "if (locked > 0) return", "if (false) return", "shared/walletpay.ts", "test/walletpay.test.ts"],
   ["wallet: no closing while paying", "if (paying > 0) return", "if (false) return", "shared/walletpay.ts", "test/walletpay.test.ts"],
   ["wallet: route needs both channels", "if (!payee || !myChannel || !hubToOrganizer || payee === hubPubkey) return null;", "if (!payee) return null;", "shared/walletpay.ts", "test/walletpay.test.ts"],
+  ["fund: test network addresses only", "if (!/^ckt1[02-9ac-hj-np-z]{40,}$/.test(to)) return", "if (false) return", "shared/fund.ts", "test/fund.test.ts"],
+  ["fund: enough for a channel", "amount < FUND_MIN) return", "amount < 0) return", "shared/fund.ts", "test/fund.test.ts"],
+  ["fund: capped", "if (amount > FUND_MAX) return", "if (false) return", "shared/fund.ts", "test/fund.test.ts"],
+  ["fund: a signed send is never called failed", '(signed ? "unknown" : "failed")', '"failed"', "shared/fund.ts", "test/fund.test.ts"],
+  ["route hint: same coin as the payment", "peerIdOf(x.pubkey) === organizerPeer && assetOf(x.funding_udt_type_script as never) === asset)", "peerIdOf(x.pubkey) === organizerPeer)", "server/hub.ts", "test/hub.test.ts"],
+  ["wallet: pays from the channel in the invoice's coin", "x.state.state_name === \"ChannelReady\" && c.channel_outpoint && assetOf(c.funding_udt_type_script ?? null) === asset)".replace("x.", "c."), "c.state.state_name === \"ChannelReady\" && c.channel_outpoint)", "shared/walletpay.ts", "test/walletpay.test.ts"],
+  ["wallet: an unknown token is not CKB", 'assetOf(udt ?? null);', '"CKB" as Asset;', "shared/walletpay.ts", "test/walletpay.test.ts"],
+  ["invites: a code is needed", "if (e.invite_only && !p.invite) throw", "if (false) throw", "server/core.ts", "test/invite.test.ts"],
+  ["invites: the code is checked", "if (live.invite_only) this.takeInvite(", "if (false) this.takeInvite(", "server/core.ts", "test/invite.test.ts"],
+  ["invites: one live order per code", 'if (held) throw new Refusal("invite_used"', 'if (false) throw new Refusal("invite_used"', "server/core.ts", "test/invite.test.ts"],
+  ["invites: codes belong to one event", 'where code_hash = ? and event_id = ?").get(hashKey(normalInvite(code)), eventId)', 'where code_hash = ?").get(hashKey(normalInvite(code)))', "server/core.ts", "test/invite.test.ts"],
+  ["invites: kept as fingerprints", "insert into invites values (?,?,null,?)\").run(hashKey(code),", "insert into invites values (?,?,null,?)\").run(code,", "server/core.ts", "test/invite.test.ts"],
+  ["invites: only the organizer makes codes", "const e = admin(c);\n    const { count }", "const e = app.event(c.req.param(\"slug\")!);\n    const { count }", "server/api.ts", "test/invite.test.ts"],
+  ["agent: no ticket before the money is locked", "if (t) return c.json({ order: o.id, ticket:", "if (o) return c.json({ order: o.id, ticket:", "server/api.ts", "test/agent.test.ts"],
+  ["agent: an ended order isn't revived", 'if (["expired", "released"].includes(o.status)) return', 'if (false) return', "server/api.ts", "test/agent.test.ts"],
+  ["receipts: every money move is recorded", "if (kind) this.addReceipt(o, kind);", "if (false) this.addReceipt(o, kind);", "server/core.ts", "test/receipt.test.ts"],
+  ["receipts: none for unpaid orders", 'if (to === "released" && hadTicket()) return "returned";', 'if (to === "released") return "returned";', "server/core.ts", "test/receipt.test.ts"],
+  ["receipts: each names the one before", "if (r.prev !== want) return", "if (false) return", "shared/receipt.ts", "test/receipt.test.ts"],
+  ["receipts: contents match the digest", "if (digestOf(r) !== r.digest) return", "if (false) return", "shared/receipt.ts", "test/receipt.test.ts"],
+  ["receipts: signature checked", "if (!good) return", "if (false) return", "shared/receipt.ts", "test/receipt.test.ts"],
+  ["receipts: numbering checked", "if (r.seq !== seq) return", "if (false) return", "shared/receipt.ts", "test/receipt.test.ts"],
+  ["deposit: no ticket until both parts are locked", 'if (p.status === "waiting" && (await this.nodeOf(p.event_id).getInvoice(p.hash))?.status === "Received") return this.issueBoth(', 'if (p.status === "waiting") return this.issueBoth(', "server/core.ts", "test/deposit.test.ts"],
+  ["deposit: half paid means both returned", 'if (late || !["creating", "waiting"].includes(p.status)) return this.releaseBoth(o,', 'if (false) return this.releaseBoth(o,', "server/core.ts", "test/deposit.test.ts"],
+  ["deposit: expiry returns the other part too", 'return o.pair ? this.releaseBoth(o, "not paid in time") :', 'return o.pair ? void this.move(o, ["waiting"], "releasing", "x") :', "server/core.ts", "test/deposit.test.ts"],
+  ["deposit: one seat per guest", "where event_id = ? and part is null and status in ${HOLDING}`).get(eventId)", "where event_id = ? and status in ${HOLDING}`).get(eventId)", "server/core.ts", "test/deposit.test.ts"],
+  ["deposit: refund owed on cancel", 'const owed = o.pair && o.part === null && ["collecting", "paid"].includes(this.order(o.pair).status);', "const owed = false;", "server/core.ts", "test/deposit.test.ts"],
+  ["deposit: less than the price", "e.deposit >= e.price) throw", "e.deposit > e.price) throw", "server/core.ts", "test/deposit.test.ts"],
+  ["deposit: not with pay now", 'if (e.mode !== "door") throw new Refusal("bad_deposit"', 'if (false) throw new Refusal("bad_deposit"', "server/core.ts", "test/deposit.test.ts"],
+  ["own node: token tested before saving", 'if (r !== "ok") throw new Refusal("bad_node"', 'if (false) throw new Refusal("bad_node"', "server/core.ts", "test/ownnode.test.ts"],
+  ["own node: a token that can send is refused", 'if (send === "yes") return "too_powerful";', "", "server/ownnode.ts", "test/ownnode.test.ts"],
+  ["own node: a token that can't handle invoices is refused", '!== "yes") return "needs_invoices";', '!== "yes") return "ok";', "server/ownnode.ts", "test/ownnode.test.ts"],
+  ["own node: private addresses refused when saved", '(net.isIP(host) && isPrivateAddress(host))))', '(false)))', "server/ownnode.ts", "test/ownnode.test.ts"],
+  ["own node: private addresses refused when called", 'if (!local && (net.isIP(host) ? isPrivateAddress(host) : host === "localhost" || host.endsWith(".localhost"))) throw', "if (false) throw", "server/ownnode.ts", "test/ownnode.test.ts"],
+  ["own node: only https", 'if (u.protocol !== "https:" && !(local && u.protocol === "http:")) throw', "if (false) throw", "server/ownnode.ts", "test/ownnode.test.ts"],
+  ["own node: off without a sealing key", 'if (!this.ownNodeKey) throw new Refusal("own_node_off"', 'if (false) throw new Refusal("own_node_off"', "server/core.ts", "test/ownnode.test.ts"],
+  ["own node: invoices on their node", "if (!e.node_url || !e.node_token) return this.fiber;", "return this.fiber;", "server/core.ts", "test/ownnode.test.ts"],
+  ["own node: nothing to withdraw from Kofa", "if (this.eventById(eventId).node_url) return 0;", "", "server/core.ts", "test/ownnode.test.ts"],
+  ["own node: withdrawals refused", 'if (this.eventById(eventId).node_url) throw new Refusal("own_node"', 'if (false) throw new Refusal("own_node"', "server/core.ts", "test/ownnode.test.ts"],
+  ["own node: a name leading inside is refused", "if (bad && !local) return Object.assign(", "if (false) return Object.assign(", "server/ownnode.ts", "test/ownnode.test.ts"],
+  ["own node: no channel powers either", 'if ((await ask(m, {})) === "yes") return "too_powerful";', "", "server/ownnode.ts", "test/ownnode.test.ts"],
+  ["own node: a token that won't open means unreachable", "return unreachable(`the organizer's node token can't be opened:", "throw err; return unreachable(`the organizer's node token can't be opened:", "server/core.ts", "test/ownnode.test.ts"],
+  ["own node: localhost with a dot refused", '.replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");\n  if (!local && (host === "localhost" ||', '.replace(/^\\[|\\]$/g, "");\n  if (!local && (host === "localhost" ||', "server/ownnode.ts", "test/ownnode.test.ts"],
+  ["receipts: post-quantum signature checked", "if (!pqGood) return", "if (false) return", "shared/receipt.ts", "test/receipt.test.ts"],
+  ["receipts: post-quantum signature needed", "pqGood = Boolean(r.pq) && ml_dsa65.verify(", "pqGood = !r.pq || ml_dsa65.verify(", "shared/receipt.ts", "test/receipt.test.ts"],
+  ["receipts: old ones get a post-quantum signature", "    this.signOldReceipts();\n", "", "server/core.ts", "test/receipt.test.ts"],
+  ["fund page: its own policy", 'c.req.path === "/fund" ? FUND_HEADERS : HEADERS', 'c.req.path === "/fund" ? WALLET_HEADERS : HEADERS', "server/site.ts", "test/site.test.ts"],
   // Offline gate
   ["offline: old check-ins refused", `scannedAt < this.now() - OFFLINE_MAX_MS`, `false`, "server/core.ts", "test/offline.test.ts"],
   ["offline: QR checked at scan time", `const sig = verifyGateCode(c, t.pubkey, when);`, `const sig = verifyGateCode(c, t.pubkey, this.now());`, "server/core.ts", "test/offline.test.ts"],
@@ -84,10 +136,10 @@ const cuts = [
   ["a hidden event stays hidden", `where id = ? and listed >= 0`, `where id = ?`],
   ["capacity check", `if (this.seatsTaken(e.id) >= (live.draw_at && !live.drawn_at ? e.capacity * DRAW_ENTRIES_PER_SEAT : e.capacity))`, `if (false)`],
   ["device limit", `>= e.per_device)`, `>= 999)`],
-  ["room check", `+ o.amount > room`, `+ o.amount > Infinity`],
-  ["ticket before payment", `if (inv.status === "Received") return this.issue(o);`, `return this.issue(o);`],
+  ["room check", `+ e.price > room`, `+ e.price > Infinity`],
+  ["ticket before payment", `if (inv.status === "Received") {\n          if (!o.pair) return this.issue(o);`, `if (true) {\n          if (!o.pair) return this.issue(o);`],
   ["cheap invoice check", `if (inv.amount !== o.amount)`, `if (false)`],
-  ["cancel before freeing seat", `return void this.move(o, ["waiting"], "releasing", "not paid in time");`, `return void this.move(o, ["waiting"], "expired", "x");`],
+  ["cancel before freeing seat", `: void this.move(o, ["waiting"], "releasing", "not paid in time");`, `: void this.move(o, ["waiting"], "expired", "x");`],
   ["signature check", `if (sig === "bad_signature") return no`, `if (false) return no`],
   ["stale QR check", `if (sig === "stale") return no`, `if (false) return no`],
   ["secret check", `raw.length !== 32 || hashSecret(raw) !== o.hash`, `false`],
@@ -133,26 +185,33 @@ if (process.argv.includes("--check")) {
     const n = fs.readFileSync(file, "utf8").split(from).length - 1;
     if (n !== 1) { bad++; console.log(`found ${n} times: ${name}`); }
   }
-  fs.rmSync(copy, { recursive: true, force: true });
   console.log(bad ? `${bad} cuts need fixing` : `all ${cuts.length} cuts match once`);
   process.exit(bad ? 1 : 0);
 }
+for (const d of ["server", "shared", "scripts", "test"]) fs.cpSync(d, `${copy}/${d}`, { recursive: true });
+fs.cpSync("web/public", `${copy}/web/public`, { recursive: true });
 // A crash is not a catch: only count runs where tests really ran and at least one failed.
 const run = (...tests) => {
   const r = spawnSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "--root", copy, ...tests], { encoding: "utf8", timeout: 180_000, env: { ...process.env, NO_COLOR: "1" } });
   const count = (w) => Number(new RegExp(`Tests .*?(\\d+) ${w}`).exec(r.stdout)?.[1] ?? 0);
   return { passed: count("passed"), failed: count("failed"), out: r.stdout + r.stderr };
 };
-const base = run(...new Set([...Object.values(TESTS), PAYOUT, "test/stablecoin.test.ts", "test/pass.test.ts", "test/draw.test.ts", "test/offline.test.ts"]));
+// Every test file any check relies on, so one already failing can't make a check look caught.
+const base = run(...new Set([...Object.values(TESTS), PAYOUT, "test/stablecoin.test.ts", "test/pass.test.ts", "test/draw.test.ts", "test/offline.test.ts", ...cuts.map((c) => c[4]).filter(Boolean)]));
 if (!base.passed || base.failed) { console.error(`Tests must pass before this check means anything.\n${base.out}`); process.exit(1); }
 console.log(`${base.passed} tests pass with every check in place`);
 let missed = 0;
 try {
+  // `--only=word`: run just the checks whose name contains it, e.g. `pnpm test:guards --only=deposit`.
+  const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
   for (const [name, from, to, file = "server/core.ts", tests = TESTS[file]] of cuts) {
+    if (only && !name.includes(only)) continue;
     const f = `${copy}/${file}`, src = fs.readFileSync(file, "utf8");
     if (src.split(from).length !== 2) throw new Error("not found exactly once: " + name);
     fs.writeFileSync(f, src.replace(from, () => to));
-    const r = run(tests);
+    let r = run(tests);
+    // No tests ran at all (the runner itself died or hung): try once more. A crash is still never counted as caught.
+    if (!r.passed && !r.failed) { console.log(`retrying, tests did not run - ${name}`); r = run(tests); }
     fs.writeFileSync(f, src);
     if (!r.passed && !r.failed) throw new Error(`tests did not run for "${name}"\n${r.out}`);
     const caught = r.failed > 0;

@@ -1,7 +1,8 @@
 // "Your wallet in this browser": a real Fiber node on the guest's own device, connected to Kofa's always-on hub.
 import { useEffect, useRef, useState } from "react";
 import { openBackup, sealBackup } from "../../shared/walletkeys.ts";
-import { BrowserWallet, forget, plainError, saveKeys, savedKeys, type Hub, type WalletState } from "./fibernode.ts";
+import { OFFERED, type Asset } from "../../shared/asset.ts";
+import { BrowserWallet, forget, plainError, saveKeys, savedKeys, type Hub, type Tab, type WalletState } from "./fibernode.ts";
 import { api, ApiError, ckb, errorText, type OrderView } from "./lib.ts";
 import { Copy, Link, Loading, Notice, PageHead, Problem, Qr } from "./ui.tsx";
 
@@ -86,11 +87,12 @@ function Wallet({ w, s, hub }: { w: BrowserWallet; s: WalletState; hub: Hub }) {
         </div>
         <p className={`dot ${s.hubConnected ? "on" : ""}`}>{s.hubConnected ? "Connected to Kofa's hub" : "Connecting to Kofa's hub…"}</p>
       </section>
-      <PayRequest w={w} ready={Boolean(s.channel?.ready)} spendable={s.channel?.spendable ?? 0} />
+      <PayRequest w={w} tabs={{ CKB: s.channel, RUSD: s.rusd.channel }} route={s.route} open={{ CKB: true, RUSD: Boolean(hub.hints?.RUSD) }} />
+      {!orderParam() && s.channel?.ready && s.route?.checked && !s.route.ready && <Notice title="Getting ready to pay">{learning(s.route.known)}</Notice>}
       {!s.channel && (
         <section className="panel">
           <h2>1. Add test CKB</h2>
-          <p>Send test CKB to your wallet's own address. On the test network it's free from the <a href={FAUCET} target="_blank" rel="noreferrer">Nervos faucet</a>: paste the address there.</p>
+          <p>Send test CKB to your wallet's own address: <a className="btn line small" href={`/fund?to=${s.address}`}>Fund from my JoyID wallet</a>, or get it free from the <a href={FAUCET} target="_blank" rel="noreferrer">Nervos faucet</a> by pasting the address there.</p>
           <div className="addr"><Qr text={s.address} label="Your CKB address" /><code className="mono wrapall">{s.address}</code><Copy text={s.address}>Copy address</Copy></div>
           <h2>2. Open your channel to the hub</h2>
           <p>Put in at least {hub.minCkb} CKB; about 100 of it is a reserve every channel keeps, and comes back when it closes.</p>
@@ -103,14 +105,20 @@ function Wallet({ w, s, hub }: { w: BrowserWallet; s: WalletState; hub: Hub }) {
       )}
       {s.channel && !s.channel.ready && <Notice title="Your channel is opening">Waiting for the CKB chain to confirm it ({s.channel.state}). Usually about a minute; you can leave this page open.</Notice>}
       {msg && !(msg.kind === "good" && s.channel?.ready) && <Notice kind={msg.kind}>{msg.text}</Notice>}
-      {s.channel?.ready && <CloseTab w={w} locked={s.channel.locked} />}
+      {s.channel?.ready && (OFFERED.includes("RUSD") || s.rusd.channel) && <RusdTab w={w} s={s} hub={hub} />}
+      {s.channel?.ready && <CloseTab w={w} asset="CKB" locked={s.channel.locked} />}
+      {s.rusd.channel?.ready && <CloseTab w={w} asset="RUSD" locked={s.rusd.channel.locked} />}
       <Backup w={w} />
     </>
   );
 }
 
 /** Arrived from a ticket's payment page with ?pay=<order>: pay it from this wallet, then go back. */
-function PayRequest({ w, ready, spendable }: { w: BrowserWallet; ready: boolean; spendable: number }) {
+/** What the wallet is doing while it learns the network map, in plain words. */
+const learning = (known: number) => `The first time, your wallet learns the Fiber network's map from Kofa's hub. That usually takes 5 to 10 minutes (${known} channels so far), and happens only once on this device. Keep this page open.`;
+
+function PayRequest({ w, tabs, route, open }: { w: BrowserWallet; tabs: Record<Asset, Tab | null>; route: WalletState["route"]; open: Record<Asset, boolean> }) {
+  const routeReady = !route || route.ready;
   const id = orderParam();
   const [o, setO] = useState<OrderView | null>(null);
   const [state, setState] = useState<"" | "paying" | "done" | "unknown" | string>("");
@@ -119,14 +127,21 @@ function PayRequest({ w, ready, spendable }: { w: BrowserWallet; ready: boolean;
   if (!id) return null;
   if (!o) return state ? <Notice kind="bad">{state}</Notice> : <Loading what="the order to pay" />;
   const back = `/pay/${o.id}`;
+  // Each coin has its own channel: an RUSD ticket is paid from the RUSD channel.
+  const asset: Asset = o.event.asset ?? "CKB";
+  const ready = Boolean(tabs[asset]?.ready), spendable = tabs[asset]?.spendable ?? 0;
+  const total = o.amountCkb + (o.deposit?.amountCkb ?? 0);
   const pay = async () => {
     if (!o.invoice || busy.current) return;
     busy.current = true;
     setState("paying");
     try {
       // Ask again for the route to the organizer: the hub may have opened its channel since this page loaded.
-      const hint = await api<Hub>("/hub").then((h) => h.hint ?? null, () => null);
-      const r = await w.pay(o.invoice, hint);
+      // The hint is the hub's private channel to Kofa's node: no use when the organizer's own node is paid.
+      const hint = o.event.ownNode ? undefined : await api<Hub>("/hub").then((h) => h.hints?.[asset] ?? (asset === "CKB" ? (h.hint ?? null) : null), () => undefined);
+      let r = await w.pay(o.invoice, hint);
+      // A deposit event has a second invoice: both are needed for the ticket. If one fails, both return in time.
+      if (r.ok === true && o.deposit?.invoice) r = await w.pay(o.deposit.invoice, hint);
       if (r.ok === true) { setState("done"); setTimeout(() => { location.href = back; }, 1200); }
       else if (r.ok === "unknown") setState("unknown");
       else { console.error("kofa_pay", { orderId: o.id, error: r.error }); setState(r.error); }
@@ -140,14 +155,15 @@ function PayRequest({ w, ready, spendable }: { w: BrowserWallet; ready: boolean;
   if (o.status !== "waiting" || !o.invoice) return <Notice title="Nothing to pay here" action={<a className="btn line" href={back}>Back to the order</a>}>This order isn't waiting for a payment.</Notice>;
   return (
     <section className="panel payask">
-      <h2>Pay {ckb(o.amountCkb, o.event.asset)} for {o.event.title}</h2>
-      {o.event.asset !== "CKB" ? <p>This wallet pays in CKB only for now. Use another Fiber wallet for {o.event.asset}.</p> : <>
+      <h2>Pay {ckb(total, o.event.asset)} for {o.event.title}</h2>
+      {!open[asset] ? <p>{asset} payments through Kofa's hub aren't open yet: the hub has no {asset} channel to the organizer. Pay with another Fiber wallet that holds {asset}. Nothing was taken.</p> : <>
         <p>{o.event.mode === "door" ? "The money is locked, not sent. The organizer gets it only when you're scanned in." : "The organizer gets it right away."}</p>
-        <button className="btn go wide" disabled={!ready || spendable < o.amountCkb || ["paying", "done", "unknown"].includes(state)} onClick={pay}>
-          {state === "paying" ? "Paying… (up to a minute on a new wallet)" : state === "done" ? "Done. Taking you back…" : `Pay ${ckb(o.amountCkb)}`}
+        <button className="btn go wide" disabled={!ready || !routeReady || spendable < total || ["paying", "done", "unknown"].includes(state)} onClick={pay}>
+          {state === "paying" ? "Paying… (up to a minute on a new wallet)" : state === "done" ? "Done. Taking you back…" : `Pay ${ckb(total, asset)}`}
         </button>
-        {!ready && <p className="fine">Open your channel below first.</p>}
-        {ready && spendable < o.amountCkb && <p className="fine">Not enough in your channel.</p>}
+        {!ready && <p className="fine">{asset === "CKB" ? "Open your channel below first." : `Open your ${asset} channel below first.`}</p>}
+        {ready && !routeReady && state !== "paying" && <p className="fine">{route?.checked ? `Getting ready to pay. ${learning(route.known)}` : "Checking your wallet is ready to pay…"}</p>}
+        {ready && spendable < total && <p className="fine">Not enough in your channel.</p>}
         {state === "unknown" && <Notice title="We can't tell yet if it went through" action={<a className="btn line" href={back}>Check the order</a>}>Don't pay again. The order page asks the organizer's node, and shows your ticket as soon as the money is locked.</Notice>}
         {state && !["paying", "done", "unknown"].includes(state) && <Notice kind="bad">{state}</Notice>}
       </>}
@@ -156,18 +172,52 @@ function PayRequest({ w, ready, spendable }: { w: BrowserWallet; ready: boolean;
   );
 }
 
-function CloseTab({ w, locked }: { w: BrowserWallet; locked: number }) {
+/** RUSD, a US-dollar stablecoin, needs its own channel to the hub, funded with RUSD at this wallet's address. */
+function RusdTab({ w, s, hub }: { w: BrowserWallet; s: WalletState; hub: Hub }) {
+  const [amount, setAmount] = useState("");
+  const [msg, setMsg] = useState<{ kind: "bad" | "good"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const min = hub.minRusd ?? 10, have = s.rusd.onchain ?? 0, tab = s.rusd.channel;
+  // No point locking RUSD in a channel the hub can't pass on: offer it once the hub has its own RUSD route.
+  if (!tab && !hub.hints?.RUSD) return <details className="more panel"><summary>Pay in RUSD (US-dollar stablecoin)</summary><p>Coming soon. RUSD payments open once Kofa's hub has an RUSD channel to organizers. Until then, pay RUSD tickets with another Fiber wallet that holds RUSD.</p></details>;
+  const open = async () => {
+    setBusy(true);
+    setMsg(null);
+    try { await w.openTab(Number(amount || Math.floor(have)), "RUSD"); setMsg({ kind: "good", text: "Opening. The CKB chain confirms it in about a minute." }); } catch (e) { setMsg({ kind: "bad", text: plainError(e) }); } finally { setBusy(false); }
+  };
+  return (
+    <details className="more panel" open={Boolean(tab) || have > 0}>
+      <summary>Pay in RUSD (US-dollar stablecoin)</summary>
+      {tab ? <div className="tiles">
+        <div className="tile"><span className="k">RUSD ready to spend</span><strong>{tab.ready ? ckb(tab.spendable, "RUSD") : "Opening…"}</strong></div>
+        <div className="tile"><span className="k">RUSD locked for tickets</span><strong>{ckb(tab.locked, "RUSD")}</strong></div>
+      </div> : <>
+        <p>Some events are priced in RUSD. Your wallet needs a second channel to the hub, in RUSD.</p>
+        <p>1. Get test RUSD in your JoyID wallet from the Stable++ faucet, then send it from JoyID's wallet page to your Kofa address above. You have <strong>{s.rusd.onchain === null ? "…" : ckb(have, "RUSD")}</strong> here now.</p>
+        <p>2. Open the RUSD channel. It also uses some of the CKB at your address to hold the RUSD; that comes back when it closes.</p>
+        <div className="row">
+          <label className="field">RUSD to put in<input inputMode="numeric" value={amount} placeholder={String(Math.max(min, Math.floor(have)))} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))} /></label>
+          <button className="btn go" disabled={busy || have < min} onClick={open}>{busy ? "Opening…" : "Open my RUSD channel"}</button>
+        </div>
+        {have < min && <p className="fine">Needs at least {min} RUSD at your address.</p>}
+      </>}
+      {msg && !(msg.kind === "good" && tab?.ready) && <Notice kind={msg.kind}>{msg.text}</Notice>}
+    </details>
+  );
+}
+
+function CloseTab({ w, asset, locked }: { w: BrowserWallet; asset: Asset; locked: number }) {
   const [sure, setSure] = useState(false);
   const [msg, setMsg] = useState<{ kind: "bad" | "good"; text: string } | null>(null);
   const close = async () => {
     setMsg(null);
-    try { await w.closeTab(); setMsg({ kind: "good", text: "Closing. Your CKB returns to your own address once the chain confirms it, in a minute or two." }); } catch (e) { setMsg({ kind: "bad", text: plainError(e) }); } finally { setSure(false); }
+    try { await w.closeTab(asset); setMsg({ kind: "good", text: `Closing. Your ${asset} returns to your own address once the chain confirms it, in a minute or two.` }); } catch (e) { setMsg({ kind: "bad", text: plainError(e) }); } finally { setSure(false); }
   };
   return (
     <details className="more panel">
-      <summary>Close my channel</summary>
+      <summary>{asset === "CKB" ? "Close my channel" : `Close my ${asset} channel`}</summary>
       <p>Sends everything in your channel, and its reserve, back to your own CKB address. You can open a new one any time.</p>
-      {locked > 0 ? <p className="fine">{ckb(locked)} is locked for a ticket right now. Close after the event, or hand the ticket back first.</p>
+      {locked > 0 ? <p className="fine">{ckb(locked, asset)} is locked for a ticket right now. Close after the event, or hand the ticket back first.</p>
         : !sure ? <button className="btn line small" onClick={() => setSure(true)}>Close my channel</button>
         : <div className="row"><button className="btn bad small" onClick={close}>Yes, close it</button><button className="btn line small" onClick={() => setSure(false)}>Cancel</button></div>}
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}

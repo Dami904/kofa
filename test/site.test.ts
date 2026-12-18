@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApi } from "../server/api.ts";
-import { buildSite, walletCsp } from "../server/site.ts";
+import { buildSite, FUND_CSP, walletCsp } from "../server/site.ts";
 import { setup } from "./fake.ts";
 
 describe("the website", () => {
@@ -41,6 +41,15 @@ describe("the website", () => {
     const asset = await site.request("/assets/app-1.js");
     expect(asset.headers.get("cross-origin-resource-policy")).toBe("same-origin");
   });
+  it("serves the funding page not isolated, allowed to reach only the CKB test network and JoyID's service", async () => {
+    const r = await site.request("/fund?to=ckt1x");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cross-origin-opener-policy")).toBeNull();
+    expect(r.headers.get("content-security-policy")).toBe(FUND_CSP);
+    expect(FUND_CSP).not.toMatch(/script-src|unsafe/);
+    expect((await site.request("/")).headers.get("content-security-policy")).not.toContain("joyid");
+    expect((await site.request("/")).headers.get("content-security-policy")).not.toContain("cota");
+  });
   it("vercel.json gives the wallet page the same headers as the server", () => {
     const v = JSON.parse(fs.readFileSync("vercel.json", "utf8")) as { routes: { src?: string; headers?: Record<string, string> }[] };
     const w = v.routes.find((r) => r.src === "/wallet")!;
@@ -49,6 +58,10 @@ describe("the website", () => {
     // Vercel can't pass WebSockets on, so there the wallet dials the backend's own address.
     expect(w.headers!["content-security-policy"]).toBe(walletCsp("wss://kofa-api-production.up.railway.app"));
     expect(v.routes.some((r) => r.src?.includes("wallet") && (r as { dest?: string }).dest === "/index.html")).toBe(true);
+    // The funding page gets its own wider policy, and no isolation, so JoyID's window can report back.
+    const f = v.routes.find((r) => r.src === "/fund")!;
+    expect(f.headers!["content-security-policy"]).toBe(FUND_CSP);
+    expect(f.headers!["cross-origin-opener-policy"]).toBeUndefined();
   });
   it("gives a shared event link its own title and picture, safely", async () => {
     const s = setup(), { event } = s.makeEvent({ title: `Jazz "$&" <script>alert(1)</script>`, venue: "Freedom Park" });
@@ -67,6 +80,16 @@ describe("the website", () => {
     const r = await site.request("/robots.txt"), lines = (await r.text()).split(/\r?\n/);
     expect(r.status).toBe(200);
     for (const p of ["/api/", "/gate", "/manage/", "/pay/", "/t/", "/tickets"]) expect(lines).toContain(`Disallow: ${p}`);
+  });
+  it("serves the agent files as files, not as the app", async () => {
+    fs.mkdirSync(path.join(dist, ".well-known"), { recursive: true });
+    for (const f of [".well-known/agent.json", "skill.md"]) fs.copyFileSync(path.join(import.meta.dirname, "../web/public", f), path.join(dist, f));
+    const card = await site.request("/.well-known/agent.json");
+    expect(card.status).toBe(200);
+    expect(((await card.json()) as { skill: string }).skill).toBe("/skill.md");
+    const skill = await site.request("/skill.md");
+    expect(skill.status).toBe(200);
+    expect(await skill.text()).toContain("POST /api/events/{slug}/buy");
   });
   it("doesn't mistake a database fault for a missing event", async () => {
     const s = setup(), { event } = s.makeEvent(), lines: string[] = [];

@@ -488,6 +488,7 @@ input:focus, textarea:focus { border-color: var(--indigo); outline: none; }
 .price-in { display: flex; gap: 6px; }
 .price-in input { flex: 1; min-width: 0; }
 .price-in select { flex: 0 0 auto; width: auto; }
+.price-in .coin { flex: 0 0 auto; align-self: center; padding: 0 4px; font-weight: 600; }
 
 /* Browser wallet */
 .wallet .walletstate .tiles { grid-template-columns: repeat(3, 1fr); margin-bottom: 8px; }
@@ -498,7 +499,7 @@ input:focus, textarea:focus { border-color: var(--indigo); outline: none; }
 .wallet .dot.on::before { background: var(--good, #1a7f4b); }
 .wallet .addr { display: grid; grid-template-columns: 160px 1fr; gap: 12px 20px; align-items: center; margin: 12px 0 20px; }
 .wallet .addr .btn { grid-column: 2; justify-self: start; }
-.wallet .wrapall { word-break: break-all; font-size: 14px; }
+.wrapall { display: block; overflow-wrap: anywhere; word-break: break-all; font-size: 14px; }
 .wallet .field { display: grid; gap: 6px; flex: 1; min-width: 160px; }
 .wallet textarea { width: 100%; font-size: 13px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .wallet .payask { border-color: var(--ink); }
@@ -509,3 +510,15 @@ input:focus, textarea:focus { border-color: var(--indigo); outline: none; }
   .wallet .addr .btn { grid-column: 1; }
 }
 .wallet .more { max-width: none; }
+
+.tablewrap { overflow-x: auto; }
+.proof-link { margin: 0 0 16px; }
+.codes { white-space: pre-wrap; margin: 8px 0 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.localprice { font-size: 0.45em; font-weight: 500; color: var(--muted, #667); margin-left: 6px; white-space: nowrap; }
+.localmoney { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--line, #e3e3ea); border-radius: 12px; overflow-wrap: anywhere; }
+.localmoney-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; }
+.localmoney select { min-height: 40px; padding: 4px 8px; font-size: 16px; }
+.localmoney p { margin: 6px 0 0; }
+.ownnode label { display: block; margin-top: 10px; }
+.ownnode input { width: 100%; }

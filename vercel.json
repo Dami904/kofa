@@ -25,6 +25,13 @@
       "continue": true
     },
     {
+      "src": "/fund",
+      "headers": {
+        "content-security-policy": "default-src 'self'; connect-src 'self' https://testnet.ckb.dev wss://testnet.ckb.dev https://testnet.ckbapp.dev https://cota.nervina.dev; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+      },
+      "continue": true
+    },
+    {
       "src": "/api/(.*)",
       "transforms": [
         {
@@ -61,7 +68,7 @@
       "continue": true
     },
     {
-      "src": "/(tickets|gate|new|how|record|wallet|(e|pay|t|manage|claim)/[^/]+)",
+      "src": "/(tickets|gate|new|how|record|proof|wallet|fund|(e|pay|t|manage|claim)/[^/]+)",
       "dest": "/index.html"
     },
     {

@@ -33,23 +33,28 @@ type Attr = Record<string, string>;
 export class FiberNode implements Fiber, Payer {
   private url: string;
   private token?: string;
-  constructor(url: string, token?: string) {
+  private fetcher?: typeof fetch;
+  /** `fetcher` fences the connection in, for a node whose address a stranger gave us (see server/ownnode.ts). */
+  constructor(url: string, token?: string, fetcher?: typeof fetch) {
     this.url = url;
     this.token = token;
+    this.fetcher = fetcher;
   }
 
   async call<T>(method: string, params?: unknown): Promise<T> {
     let body: { result?: T; error?: { message: string; data?: unknown } };
     try {
-      const r = await fetch(this.url, {
+      const r = await (this.fetcher ?? fetch)(this.url, {
         method: "POST",
         headers: { "content-type": "application/json", ...(this.token ? { authorization: `Bearer ${this.token}` } : {}) },
         body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params: params === undefined ? [] : [params] }),
         signal: AbortSignal.timeout(10_000),
+        redirect: "error",
       });
       body = await r.json();
     } catch (e) {
-      throw new FiberUnknown(`${method}: ${(e as Error).message}`);
+      const cause = (e as { cause?: { code?: string; message?: string } }).cause;
+      throw new FiberUnknown(`${method}: ${(e as Error).message}${cause ? ` (${cause.code ?? ""} ${cause.message ?? ""})`.replace("( ", "(") : ""}`);
     }
     if (body.error) throw new FiberRefused(`${method}: ${body.error.message}`);
     return body.result as T;

@@ -21,7 +21,7 @@ Backend deploys are manual (`railway up`). The repository is not connected to Ra
 
 ### Website
 
-1. Put the backend's address in `vercel.json` (three times: the `/api` route, the link-preview route and the `/wallet` policy).
+1. Put the backend's address in `vercel.json` (three times: the `/api` route, the link-preview route and the `/wallet` policy). The `/fund` route has its own policy: it allows the public CKB test nodes and JoyID's aggregator, and must stay without isolation headers, or JoyID's popup can't answer.
 2. Set `PROXY_KEY` on Vercel to the same long random value as on Railway. With it, the backend trusts the visitor address Vercel passes on. Without it, limits on tries count all visitors as one.
 3. Vercel can't pass WebSockets on, so on the Vercel site the browser wallet connects to the backend's own address (`wss://…railway.app`). `vercel.json`'s `/wallet` route allows that address; keep it the same as the backend's.
 4. Link previews in chat apps need the event's name in the page, so `vercel.json` sends known preview bots to the backend.
@@ -53,6 +53,8 @@ Set as environment variables. Only `ORGANIZER_TOKEN` (and `GUEST_TOKEN`, with th
 | `SITE_NAME` | `Kofa` | Name shown at the start of alert messages |
 | `ORGANIZER_P2P` | `/ip4/127.0.0.1/tcp/8228` | Where the demo wallet connects to the organizer |
 | `DEMO_WALLET` | on | `off` removes the demo wallet |
+| `OWN_NODE_KEY` | none: own nodes off | 64 hex characters (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). Seals the tokens organizers give for their own nodes. Keep it outside the database, and never change it while events use own nodes |
+| `OWN_NODE_LOCAL` | off | `1` lets an organizer's node be on this computer or network. Local testing only |
 | `DB_FILE` | `data/kofa.db` | Database file |
 | `HOST`, `PORT` | `127.0.0.1`, `8787` | Where the server listens |
 | `TRUST_PROXY` | off | `1` when behind a proxy that sets `x-real-ip` itself |

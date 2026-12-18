@@ -5,6 +5,7 @@ import type http from "node:http";
 import crypto from "node:crypto";
 import net from "node:net";
 import type { Duplex } from "node:stream";
+import { assetOf, type Asset } from "../shared/asset.ts";
 import { log } from "./log.ts";
 
 const refuse = (socket: Duplex, code: number, why: string) => {
@@ -94,12 +95,15 @@ export function peerIdOf(pubkeyHex: string): string {
 }
 /** Smallest channel a browser should open to the hub: about 100 CKB of it is the on-chain reserve. */
 export const HUB_MIN_CKB = 300;
+/** The hub accepts RUSD channels of 10 RUSD or more by itself (its `udt_whitelist` `auto_accept_amount`). */
+export const HUB_MIN_RUSD = 10;
 
 /** Tells a browser wallet's payment to go hub -> organizer over this channel. The organizer's node isn't announced on the
  * network map, so without this a new wallet finds no route. Fiber's own `hop_hints` on `send_payment`. */
 export interface HopHint { pubkey: string; channel_outpoint: string; fee_rate: string; tlc_expiry_delta: string }
-export function hintFrom(hubPubkey: string, organizerPeer: string, channels: { pubkey: string; channel_outpoint?: string | null; enabled?: boolean; state: { state_name: string }; tlc_fee_proportional_millionths?: string; tlc_expiry_delta?: string }[]): HopHint | null {
-  const c = channels.find((x) => x.state.state_name === "ChannelReady" && x.enabled !== false && x.channel_outpoint && peerIdOf(x.pubkey) === organizerPeer);
+export function hintFrom(hubPubkey: string, organizerPeer: string, channels: { pubkey: string; channel_outpoint?: string | null; enabled?: boolean; state: { state_name: string }; tlc_fee_proportional_millionths?: string; tlc_expiry_delta?: string; funding_udt_type_script?: unknown }[], asset: Asset = "CKB"): HopHint | null {
+  // Each channel holds one coin: a payment in one coin can only cross a channel in that coin.
+  const c = channels.find((x) => x.state.state_name === "ChannelReady" && x.enabled !== false && x.channel_outpoint && peerIdOf(x.pubkey) === organizerPeer && assetOf(x.funding_udt_type_script as never) === asset);
   if (!c) return null;
   return { pubkey: hubPubkey, channel_outpoint: c.channel_outpoint!, fee_rate: c.tlc_fee_proportional_millionths ?? "0x3e8", tlc_expiry_delta: c.tlc_expiry_delta ?? "0xdbba00" };
 }

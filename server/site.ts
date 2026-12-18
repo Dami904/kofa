@@ -18,10 +18,13 @@ const HEADERS = {
  * isolation for SharedArrayBuffer. Only that page gets these. It talks to a public CKB node and to the hub. */
 export const walletCsp = (hub = "") =>
   `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://testnet.ckbapp.dev${hub ? " " + hub : ""}; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+/** The funding page talks to the public CKB test network and JoyID's service. Not isolated: JoyID's window reports back. */
+export const FUND_CSP = "default-src 'self'; connect-src 'self' https://testnet.ckb.dev wss://testnet.ckb.dev https://testnet.ckbapp.dev https://cota.nervina.dev; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const FUND_HEADERS = { ...HEADERS, "content-security-policy": FUND_CSP };
 const WALLET_HEADERS = { ...HEADERS, "content-security-policy": walletCsp(), "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" };
 
 const escape = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const PAGES = new Set(["", "e", "pay", "t", "tickets", "gate", "new", "manage", "how", "record", "claim", "wallet"]);
+const PAGES = new Set(["", "e", "pay", "t", "tickets", "gate", "new", "manage", "how", "record", "claim", "wallet", "fund", "proof"]);
 
 /** What a chat app or a search engine sees. They don't run our scripts, so this has to be in the page itself. */
 function describePage(app: Kofa, at: string) {
@@ -45,7 +48,7 @@ export function buildSite(api: Hono, dist: string, opts: { app?: Kofa; trustProx
   const origin = (c: Context) => `${opts.trustProxy && c.req.header("x-forwarded-proto") === "https" ? "https" : "http"}://${c.req.header("host") ?? "localhost"}`;
   site.use(async (c, next) => {
     await next();
-    for (const [k, v] of Object.entries(c.req.path === "/wallet" ? WALLET_HEADERS : HEADERS)) c.res.headers.set(k, v);
+    for (const [k, v] of Object.entries(c.req.path === "/wallet" ? WALLET_HEADERS : c.req.path === "/fund" ? FUND_HEADERS : HEADERS)) c.res.headers.set(k, v);
     // Lets the isolated wallet page load our own files; nobody else's page can embed them.
     if (c.req.path.startsWith("/assets/")) c.res.headers.set("cross-origin-resource-policy", "same-origin");
   });

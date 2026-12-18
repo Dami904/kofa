@@ -2,6 +2,9 @@
 
 export type Asset = "CKB" | "RUSD";
 export const ASSETS: readonly Asset[] = ["CKB", "RUSD"];
+/** The coins the site offers. RUSD works on the server and in the wallet's code, but is switched off until test RUSD
+ * can be had and an RUSD payment has been tried live (docs/LIMITATIONS.md). Add "RUSD" here to switch it on. */
+export const OFFERED: readonly Asset[] = ["CKB"];
 export const UNIT = 100_000_000;
 
 export interface Script { code_hash: string; hash_type: "type" | "data" | "data1" | "data2"; args: string }

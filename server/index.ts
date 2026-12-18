@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { Watchdog, webhook } from "./alert.ts";
 import path from "node:path";
 import type http from "node:http";
+import type { Asset } from "../shared/asset.ts";
 import { hintFrom, proxyUpgrades } from "./hub.ts";
 import { serve } from "@hono/node-server";
 import { buildApi } from "./api.ts";
@@ -19,6 +20,12 @@ const organizer = new FiberNode(env.ORGANIZER_RPC ?? "http://127.0.0.1:8227", en
 // Payouts get their own token, which can send payments. Without one, organizers can't withdraw.
 const payer = env.PAYOUT_TOKEN ? new FiberNode(env.ORGANIZER_RPC ?? "http://127.0.0.1:8227", env.PAYOUT_TOKEN) : null;
 const app = new Kofa(openDb(file), organizer, Date.now, payer);
+// Organizers' own nodes: their tokens are sealed with this key (64 hex characters). Without it the feature is off.
+const ownKey = process.env.OWN_NODE_KEY ?? "";
+if (/^[0-9a-f]{64}$/i.test(ownKey)) app.ownNodeKey = Buffer.from(ownKey, "hex");
+else if (ownKey) log.error("bad_setting", new Error("OWN_NODE_KEY must be 64 hex characters; own nodes are off"));
+app.ownNodeLocal = process.env.OWN_NODE_LOCAL === "1";
+if (!app.ownNodeKey && app.ownNodeEvents() > 0) log.error("own_node_locked", new Error(`${app.ownNodeEvents()} events use organizers' own nodes, but OWN_NODE_KEY is missing: their payments can't be checked or collected until it's set`));
 // Draws mix in the newest CKB block. A public testnet node by default; nothing secret is sent.
 const ckbRpc = env.CKB_RPC ?? "https://testnet.ckbapp.dev/";
 const ckb = async (method: string, params: unknown[]) => {
@@ -46,7 +53,7 @@ const hubPubkey = () => (hubKey ??= guestNode.call<{ pubkey: string }>("node_inf
 const hub = demo && env.HUB !== "off" ? {
   pubkey: hubPubkey,
   host: env.PUBLIC_HOST ?? env.RAILWAY_PUBLIC_DOMAIN,
-  hint: async () => (demo.organizerPeer ? hintFrom(await hubPubkey(), demo.organizerPeer, await guestNode.channels()) : null),
+  hint: async (asset: Asset = "CKB") => (demo.organizerPeer ? hintFrom(await hubPubkey(), demo.organizerPeer, await guestNode.channels(), asset) : null),
 } : null;
 // Without the organizer's id the hub can't tell its own channel from guests' ones, or show wallets the way there.
 if (hub && !demo?.organizerPeer) log.error("hub_config", "ORGANIZER_P2P has no /p2p/<id>: browser wallets won't find a route, and the test wallet's balance will include guests' channels. Set it to the organizer node's full address.");

@@ -11,7 +11,7 @@ const STEPS: [string, string, string][] = [
 export function HowPage() {
   return (
     <main className="how">
-      <PageHead eyebrow="The journey of a ticket" title="How Kofa works" lead="Kofa uses a feature of Fiber Network called a hold invoice. Here is the whole journey, in five steps." />
+      <PageHead eyebrow="Step by step" title="How Kofa works" lead="Kofa uses a Fiber Network hold invoice. These are the five steps from buying a ticket to the gate." />
       <div className="wrap page narrow">
       <ol className="steps">
         {STEPS.map(([t, x, k], i) => <li key={t}><span className={`step-mark s${i}`}>{k}</span><div><h2>{t}</h2><p>{x}</p></div></li>)}

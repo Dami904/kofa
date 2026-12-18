@@ -113,9 +113,9 @@ export function Home() {
 
       <section className="soft band">
         <div className="wrap">
-          <div className="center"><p className="eyebrow">How it works</p><h2>Three steps, one door</h2></div>
+          <div className="center"><p className="eyebrow">How it works</p><h2>How it works</h2></div>
           <ol className="path">{PATH.map(([n, t, x]) => <li key={n}><span>{n}</span><h3>{t}</h3><p>{x}</p></li>)}</ol>
-          <p className="center"><Link href="/how">Read the whole journey</Link></p>
+          <p className="center"><Link href="/how">Each step in detail</Link></p>
         </div>
       </section>
 
@@ -129,7 +129,7 @@ export function Home() {
       <section className="night band">
         <div className="wrap">
           <p className="eyebrow">At the gate</p>
-          <h2>Built for the queue outside</h2>
+          <h2>At the gate</h2>
           <div className="boxes">
             <article className="box wide"><div><h3>A ticket that won't screenshot</h3><p>The QR changes every 30 seconds and is signed by the phone that bought it. A picture sent to a friend is out of date before they reach the gate.</p></div><LiveCode /></article>
             <article className="box"><h3>A clear yes or no</h3><p>Gate staff see one big answer. Two phones scanning the same ticket at once still let in one person.</p><GateMini /></article>
@@ -142,15 +142,15 @@ export function Home() {
       <section className="wrap band ask">
         <div className="ask-side">
           <p className="eyebrow">Questions</p>
-          <h2>Fair questions</h2>
-          <div className="help"><h3>Still unsure?</h3><p>See the whole journey of a ticket, and what we don't do yet.</p><Link className="btn small" href="/how">How Kofa works</Link></div>
+          <h2>Questions</h2>
+          <div className="help"><h3>More questions?</h3><p>Each step from buying to the gate, and what isn't built yet.</p><Link className="btn small" href="/how">How Kofa works</Link></div>
         </div>
         <div className="faq">{QUESTIONS.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div>
       </section>
 
       <section className="wrap last-wrap">
         <div className="last">
-          <div><h2>Got something coming up?</h2><p className="lead">Name it, price it, share the link. No account to make.</p></div>
+          <div><h2>Running an event?</h2><p className="lead">Name it, price it, share the link. No account to make.</p></div>
           <Link href="/new" className="btn big">Sell tickets</Link>
         </div>
       </section>

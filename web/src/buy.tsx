@@ -4,6 +4,7 @@ import { orderKeys, outcome } from "./wallet.ts";
 import { seatsText } from "./home.tsx";
 import { Copy, Link, Loading, Notice, PageHead, Problem, Qr, Share } from "./ui.tsx";
 import { checkDraw } from "../../shared/draw.ts";
+import { LocalPrice } from "./money.tsx";
 
 export const modeWords = (m: "door" | "now") =>
   m === "door"
@@ -14,6 +15,7 @@ export function EventPage({ slug }: { slug: string }) {
   const { data: e, error, reload } = usePoll(() => api<EventView>(`/events/${slug}`), 15_000, [slug]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [invite, setInvite] = useState(() => new URLSearchParams(location.search).get("invite") ?? "");
   if (!e && error) return error.status === 404 ? <Problem title="No such event" text="This link may be mistyped, or the event was removed." /> : <Problem title="This page didn't load" text={error.message} onRetry={reload} />;
   if (!e) return <main className="wrap page"><Loading what="the event" /></main>;
   const mine = wallet.all().filter((h) => h.slug === slug && h.ticketId);
@@ -29,7 +31,7 @@ export function EventPage({ slug }: { slug: string }) {
       return setProblem("This browser won't save your ticket, so we stopped before you paid. Private windows often do this. Try a normal window.");
     }
     try {
-      const o = await api<OrderView>(`/events/${slug}/orders`, { body: { ...orderKeys(h), device: deviceId() } });
+      const o = await api<OrderView>(`/events/${slug}/orders`, { body: { ...orderKeys(h), device: deviceId(), ...(e.inviteOnly ? { invite } : {}) } });
       wallet.update(h.seed, { orderId: o.id });
       go(`/pay/${o.id}`);
     } catch (err) {
@@ -43,6 +45,8 @@ export function EventPage({ slug }: { slug: string }) {
   const drawing = Boolean(e.drawAt && !(e.draw && "seed" in e.draw));
   const story: [string, string][] = drawing
     ? [["You enter", `${ckb(e.priceCkb, e.asset)} is locked. It is still yours.`], ["The draw", `On ${day(e.drawAt!)}, ${e.capacity} entries are picked at random. Everyone else gets their money back at once.`], ["You walk in", "If you're picked, the gate scans your phone and the organizer is paid."]]
+    : e.mode === "door" && e.depositCkb
+    ? [["You buy", `${ckb(e.depositCkb, e.asset)} deposit goes to the organizer; the other ${ckb(e.priceCkb - e.depositCkb, e.asset)} is locked and still yours.`], ["You walk in", "The gate scans your phone and the organizer gets the rest."], ["Plans change", "If you don't come or hand it back, the locked part returns to you; the organizer keeps the deposit. If they cancel, they owe you the deposit back."]]
     : e.mode === "door"
     ? [["You buy", `${ckb(e.priceCkb, e.asset)} is locked. It is still yours.`], ["You walk in", "The gate scans your phone and the organizer is paid."], ["Plans change", "Hand the ticket back, or the event is cancelled, and it returns to you."]]
     : [["You buy", `${ckb(e.priceCkb, e.asset)} goes to the organizer when your ticket is made.`], ["You walk in", "The gate scans your phone."], ["Plans change", "If the event is cancelled, the organizer must refund you themself."]];
@@ -70,12 +74,14 @@ export function EventPage({ slug }: { slug: string }) {
           </section>
         </div>
         <aside className="buybox">
-          <p className="price">{ckb(e.priceCkb, e.asset)}</p>
+          <p className="price">{ckb(e.priceCkb, e.asset)}{e.asset === "CKB" && <LocalPrice ckb={e.priceCkb} />}</p>
           <p className="muted">{e.status === "cancelled" ? "This event was cancelled." : over ? "This event is over." : seatsText(e)}</p>
           {!over && e.status === "live" && <div className="meter" role="img" aria-label={`${e.capacity - e.left} of ${e.capacity} seats taken`}><i style={{ width: `${Math.round(((e.capacity - e.left) / e.capacity) * 100)}%` }} /></div>}
           <div className="howpay"><strong>{m.name}</strong><p>{m.short}</p></div>
+          {e.ownNode && <p className="fine">Paid straight to the organizer's own Fiber node. Kofa never holds this money.</p>}
           {problem && <Notice kind="bad">{problem}</Notice>}
-          {open && <button className="btn go wide big" disabled={busy} onClick={buy}>{busy ? "Holding your seat…" : drawing ? "Enter the draw" : "Get a ticket"}</button>}
+          {open && e.inviteOnly && <label className="field">Invite code<input autoCapitalize="characters" autoComplete="off" placeholder="KOFA-XXXX-XXXX" value={invite} onChange={(x) => setInvite(x.target.value)} /></label>}
+          {open && <button className="btn go wide big" disabled={busy || (Boolean(e.inviteOnly) && invite.trim().length < 8)} onClick={buy}>{busy ? "Holding your seat…" : drawing ? "Enter the draw" : "Get a ticket"}</button>}
           <p className="fine">We hold your seat for 10 minutes while you pay. Testnet: no real money.</p>
           {mine.length > 0 && <p className="yours-link"><Link href={`/t/${mine[0].ticketId}`}>{mine.length === 1 ? "Open your ticket" : `You have ${mine.length} tickets here`}</Link></p>}
         </aside>
@@ -121,12 +127,18 @@ export function PayPage({ id }: { id: string }) {
       {o.status === "waiting" && o.invoice && (
         <div className="paygrid">
           <div className="payqr">
+            {o.deposit && <p className="step-label"><strong>1. The rest, locked until the gate: {ckb(o.amountCkb, o.event.asset)}</strong></p>}
             <Qr text={o.invoice} label="Fiber invoice" level="L" />
             <p className="muted">Scan with a Fiber wallet, or copy the invoice.</p>
             <Copy text={o.invoice}>Copy invoice</Copy>
+            {o.deposit && <>
+              <p className="step-label"><strong>2. The deposit, the organizer's at once: {ckb(o.deposit.amountCkb, o.event.asset)}</strong></p>
+              {o.deposit.invoice ? <><Qr text={o.deposit.invoice} label="Fiber invoice for the deposit" level="L" /><Copy text={o.deposit.invoice}>Copy deposit invoice</Copy></> : <p className="muted">{o.deposit.status === "creating" ? "Getting the deposit invoice…" : "Deposit received."}</p>}
+            </>}
           </div>
           <div className="paysteps">
-            <p className="price">{ckb(o.amountCkb, o.event.asset)}</p>
+            <p className="price">{ckb(o.amountCkb + (o.deposit?.amountCkb ?? 0), o.event.asset)}</p>
+            {o.deposit && <p className="muted">Two payments: you need both for your ticket. If only one arrives in time, both come back to you.</p>}
             <p className={`timer ${left < 60 ? "late" : ""}`}>{left > 0 ? `Seat held for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Time's up. Checking one last time…"}</p>
             <div className="howpay"><strong>{modeWords(o.event.mode).name}</strong><p>{o.event.mode === "door" ? "When you pay, the money is locked, not sent. Your ticket appears here the moment it's locked." : "Your ticket appears here when the payment arrives."}</p></div>
             {o.event.asset === "CKB" && (

@@ -12,6 +12,8 @@ import { ClaimPage, TicketPage, TicketsPage } from "./ticket.tsx";
 import { Footer, Header, Problem } from "./ui.tsx";
 // The wallet page, and the Fiber engine behind it, load only when someone opens it.
 const WalletPage = lazy(() => import("./walletpage.tsx").then((m) => ({ default: m.WalletPage })));
+const ProofPage = lazy(() => import("./proof.tsx").then((m) => ({ default: m.ProofPage })));
+const FundPage = lazy(() => import("./fundpage.tsx").then((m) => ({ default: m.FundPage })));
 
 function page(path: string): [ReactElement, string, boolean?] {
   const [, a, b] = path.split("/");
@@ -25,8 +27,10 @@ function page(path: string): [ReactElement, string, boolean?] {
   if (a === "new") return [<NewEventPage />, "Sell tickets"];
   if (a === "manage" && b) return [<ManagePage key={b} slug={b} />, "Dashboard"];
   if (a === "record") return [<RecordPage />, "Where the money is"];
+  if (a === "proof") return [<Suspense fallback={<main className="wrap page"><p className="loading" role="status">Loading…</p></main>}><ProofPage /></Suspense>, "Public proof"];
   if (a === "how") return [<HowPage />, "How it works"];
   if (a === "wallet") return [<Suspense fallback={<main className="wrap page"><p className="loading" role="status">Loading the wallet…</p></main>}><WalletPage /></Suspense>, "Your wallet"];
+  if (a === "fund") return [<Suspense fallback={<main className="wrap page"><p className="loading" role="status">Loading…</p></main>}><FundPage /></Suspense>, "Fund my wallet"];
   return [<Problem title="Page not found" text="This address doesn't go anywhere." />, "Not found"];
 }
 
@@ -39,7 +43,8 @@ function App() {
   }, []);
   // The wallet page needs a page load of its own (the server sends it isolated). Reached by an in-app link, load it.
   useEffect(() => {
-    if (path !== "/wallet" || crossOriginIsolated || sessionStorage.getItem("kofa.walletReload") === location.href) return;
+    // And the funding page must not be isolated, or JoyID's window can't report back. Either way, one fresh load fixes it.
+    if ((path === "/wallet") === crossOriginIsolated || !["/wallet", "/fund"].includes(path) || sessionStorage.getItem("kofa.walletReload") === location.href) return;
     sessionStorage.setItem("kofa.walletReload", location.href);
     location.reload();
   }, [path]);

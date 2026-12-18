@@ -93,8 +93,12 @@ describe("browsers reaching the hub node", () => {
     let hub: { pubkey: () => Promise<string>; host: string; hint?: () => Promise<typeof hint | null> } = { pubkey: async () => hint.pubkey, host: "kofa.example.app", hint: async () => hint };
     const r = await buildApi(s.app, { hub }).request("/api/hub");
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ pubkey: hint.pubkey, address: "/dns4/kofa.example.app/tcp/443/wss/p2p/QmQB5RaBpjibSEdQQvqbmSSd9UXKiKtw3EXCeihR2HFcci", minCkb: 300, hint });
+    expect(await r.json()).toMatchObject({ pubkey: hint.pubkey, address: "/dns4/kofa.example.app/tcp/443/wss/p2p/QmQB5RaBpjibSEdQQvqbmSSd9UXKiKtw3EXCeihR2HFcci", minCkb: 300, minRusd: 10, hint });
     // Without a channel to the organizer yet, there is no hint, and the rest still answers.
+    const byCoin = { ...hub, hint: async (a?: string) => (a === "RUSD" ? null : { pubkey: "03", channel_outpoint: "0xckb", fee_rate: "0x3e8", tlc_expiry_delta: "0x1" }) };
+    const both = (await (await buildApi(s.app, { hub: byCoin }).request("/api/hub")).json()) as { hints: Record<string, { channel_outpoint: string } | null> };
+    expect(both.hints.CKB?.channel_outpoint).toBe("0xckb");
+    expect(both.hints.RUSD).toBeNull();
     hub = { ...hub, hint: async () => null };
     expect(((await (await buildApi(s.app, { hub }).request("/api/hub")).json()) as { hint: unknown }).hint).toBeNull();
   });
@@ -107,6 +111,16 @@ describe("the route hint", () => {
     const hub = "03" + "33".repeat(32);
     expect(hintFrom(hub, peerIdOf(org), [ch(other), ch(org, "ChannelReady", false), ch(org, "NegotiatingFunding")])).toBeNull();
     expect(hintFrom(hub, peerIdOf(org), [ch(other), ch(org)])).toEqual({ pubkey: hub, channel_outpoint: ch(org).channel_outpoint, fee_rate: "0x3e8", tlc_expiry_delta: "0xdbba00" });
+  });
+  it("names a channel in the right coin: a CKB payment never goes into an RUSD channel, or the other way round", async () => {
+    const { hintFrom, peerIdOf } = await import("../server/hub.ts");
+    const { RUSD } = await import("../shared/asset.ts");
+    const org = "0290a5cb00" + "11".repeat(28), hub = "03" + "33".repeat(32);
+    const ch = (id: string, udt: unknown) => ({ pubkey: org, state: { state_name: "ChannelReady" }, enabled: true, channel_outpoint: id, funding_udt_type_script: udt });
+    const both = [ch("0xrusd", RUSD.script), ch("0xckb", null)];
+    expect(hintFrom(hub, peerIdOf(org), both)?.channel_outpoint).toBe("0xckb");
+    expect(hintFrom(hub, peerIdOf(org), both, "RUSD")?.channel_outpoint).toBe("0xrusd");
+    expect(hintFrom(hub, peerIdOf(org), [ch("0xckb", null)], "RUSD")).toBeNull();
   });
 });
 describe("the test wallet sharing its node with the hub", () => {

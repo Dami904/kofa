@@ -1,0 +1,13 @@
+{
+  "name": "Kofa",
+  "description": "Event tickets paid over Fiber Network (CKB testnet). With pay at the door, the money is locked when the ticket is bought and reaches the organizer only when the guest is scanned in; it returns by itself if the event doesn't happen.",
+  "skill": "/skill.md",
+  "api": "/api/agents",
+  "endpoints": {
+    "events": "GET /api/events",
+    "event": "GET /api/events/{slug}",
+    "buy": "POST /api/events/{slug}/buy"
+  },
+  "payment": { "protocol": "x402-style HTTP 402", "scheme": "fiber-hold-invoice", "network": "fiber-testnet", "assets": ["CKB"] },
+  "testnetOnly": true
+}

@@ -4,9 +4,7 @@
 
 **Buying a ticket shouldn't mean trusting a stranger with your money.**
 
-Kofa sells event tickets that are paid at the gate. Buying one locks the guest's payment on [Fiber Network](https://github.com/nervosnetwork/fiber), the payment channel network on Nervos CKB. Scanning the ticket releases it to the organizer. If the event is cancelled, the guest can't go, or nobody ever turns up, the money goes back. Nobody has to approve a refund, and Kofa never holds the money.
-
-*Kofa* is from the Hausa word *ƙofa*: door, gate, entrance.
+Kofa sells event tickets that are paid at the gate. Buying one locks the guest's payment on [Fiber Network](https://github.com/nervosnetwork/fiber), the payment channel network on Nervos CKB. Scanning the ticket releases it to the organizer. If the event is cancelled, the guest can't go, or nobody ever turns up, the money goes back. Nobody has to approve a refund, and until the scan the money is still the guest's.
 
 [The proof](#the-proof) · [How it works](#how-it-works) · [Run it](#run-it) · [What's real, what's simulated](#whats-real-whats-simulated) · [Limits](#limits)
 
@@ -86,11 +84,17 @@ More built on the same lock:
 
 - **A Fiber wallet in the guest's browser.** A real Fiber node runs on the guest's own phone, tablet or laptop (Fiber's WebAssembly build). It opens one channel to Kofa's always-on hub, funded from the guest's own test CKB. At the gate the hub and the organizer settle the lock between themselves, so the guest's device can be off; it catches up next time. The guest can close the channel any time and get everything back at their own address, and back up the wallet with a passphrase.
 - **Get paid.** Organizers withdraw collected money to their own Fiber wallet from the dashboard.
-- **Stablecoin prices.** Price an event in RUSD, a US-dollar stablecoin on Fiber, instead of CKB.
+- **Stablecoin prices (built, switched off).** Events can be priced in RUSD, a US-dollar stablecoin on Fiber. It's off until testnet RUSD is easy to get; one line in `shared/asset.ts` turns it on.
 - **Pass it on.** A guest who can't go sends their ticket to someone they choose. It moves to the new phone, and the old QR stops working.
 - **Fair draws.** For events more people want than can fit: everyone locks the price, seats are picked at random, the rest get their money back at once. Anyone can check the draw from the event page.
 - **Offline gate.** If the venue's signal drops, the scanner checks tickets on the phone and sends the check-ins later.
 - **Alerts.** The server posts to a Discord or Slack channel when money is stuck or the payment node is down.
+- **Deposit now, the rest at the door.** The organizer can take part of the price when the ticket is bought. Each order is two locks: the deposit is collected at once, the rest waits for the gate. No ticket until both are locked, and if only one arrives in time, both come back.
+- **Invite codes.** An invite-only event gives out one-use codes, so each invited person can buy one ticket. Codes are stored only as fingerprints.
+- **AI agents can buy.** `POST /api/events/<slug>/buy` answers like x402: 402 with a Fiber hold invoice, then the ticket once it's locked. The agent's instructions are at [`/skill.md`](https://kofa-tickets.vercel.app/skill.md) and [`/.well-known/agent.json`](https://kofa-tickets.vercel.app/.well-known/agent.json); `pnpm live:agent <slug>` is a working agent.
+- **Signed receipts anyone can check.** Fiber payments are private, so there's no public transaction to point to. Instead, every time ticket money moves, Kofa signs a receipt that names the one before it, with two signatures: ed25519 and the post-quantum ML-DSA-65 (NIST FIPS 204), so a forger has to break both. [`/proof`](https://kofa-tickets.vercel.app/proof) checks them all in your browser, and `pnpm verify:receipts` checks them without trusting the page.
+- **The organizer's own node.** An organizer can have ticket money go straight to a Fiber node they run, so Kofa never holds it. Kofa gets a limited token (`pnpm token:own-node`) and refuses one that could send money.
+- **Earnings in your own money.** The dashboard shows an estimate in naira, shillings, cedis, rand, euros, pounds, rupees or dollars at the mainnet CKB price, clearly marked as an estimate.
 
 Organizers who need money up front can choose **Pay now**. There the server makes the secret and collects as soon as the ticket is saved, so refunds are up to the organizer. The event page always says which one it is.
 
@@ -101,6 +105,8 @@ Organizers who need money up front can choose **Pay now**. There the server make
 - **Real:** every payment, lock, return and balance. They happen on Fiber testnet nodes.
 - **Shared:** every event on one Kofa site is paid into one organizer node. Organizers who run their own copy are paid directly.
 - **Real, on the guest's device:** the browser wallet. Tested on 18 December: it opened its own 500 CKB channel to the hub, bought a pay-at-the-door ticket through the site, the gate collected it while the wallet was closed, and closing the channel returned the rest to the wallet's own address on chain.
+- **Real, tested on chain:** filling the browser wallet from another CKB wallet (the `/fund` page). A 500 CKB transfer was committed on testnet on 18 December; the JoyID approval step itself was not run by us.
+- **Built, switched off:** RUSD (a US-dollar stablecoin). The server, the payment checks and the wallet's coin choice are written and tested, but we couldn't get test RUSD to try a payment for real, so the site offers CKB only. One line in `shared/asset.ts` (`OFFERED`) switches it on.
 - **Simulated, for a quick look:** the test wallet, a Fiber node we run that pays for you. Any other Fiber wallet that can pay a testnet invoice should also work.
 - **Testnet coins only.** They have no value.
 
@@ -131,7 +137,9 @@ Putting it online, and every setting: [hosting](docs/HOSTING.md).
 | `test/wallet.test.ts`, `test/qr.test.ts` | The ticket key is saved before any order; the scanner reads blurry, dark and tilted codes |
 | `test/node.test.ts`, `test/channel.test.ts`, `test/rpc.test.ts`, `test/site.test.ts` | Unclear answers are never taken as failure; the channel is never opened twice; page security |
 | `test/hub.test.ts`, `test/walletpay.test.ts`, `test/walletkeys.test.ts` | The hub passes only WebSockets, within limits per visitor; the browser wallet calls a payment failed only when Fiber says so, never closes with money locked, and its backup can't be opened without the passphrase |
-| `pnpm test:guards` | 110 safety checks, each removed in turn. Every time, a test fails |
+| `test/deposit.test.ts`, `test/invite.test.ts`, `test/agent.test.ts` | Two locks or none; one ticket per code; agents get no ticket before the money is locked |
+| `test/receipt.test.ts`, `test/ownnode.test.ts`, `test/price.test.ts` | Receipts catch any change, gap or reorder; a stranger's node address can't reach Kofa's network and a token that can send is refused; no made-up rates |
+| `pnpm test:guards` | Every safety check in `scripts/mutate.mjs`, each removed in turn. Every time, a test fails (`--only=deposit` runs some) |
 
 ## Decisions worth knowing
 
@@ -149,13 +157,18 @@ Putting it online, and every setting: [hosting](docs/HOSTING.md).
 | `server/fiber.ts`, `server/demo.ts` | All calls to a Fiber node; the test wallet |
 | `server/api.ts`, `server/site.ts` | Web API; serves the pages |
 | `server/hub.ts` | Passes browsers' Fiber connections to the hub; the route to the organizer |
-| `shared/walletkeys.ts`, `shared/walletpay.ts` | Browser wallet keys and sealed backup; its payment decisions |
-| `web/src/` | The pages. `wallet.ts` keeps tickets on the phone; `fibernode.ts` and `walletpage.tsx` run the Fiber wallet in the browser |
+| `shared/walletkeys.ts`, `shared/walletpay.ts` | Browser wallet keys and sealed backup; its payment decisions, per coin |
+| `shared/fund.ts` | The rules for funding the wallet from JoyID |
+| `shared/receipt.ts`, `web/src/proof.tsx`, `scripts/verify-receipts.ts` | Signed, chained receipts; the page and the script that check them |
+| `server/ownnode.ts`, `scripts/own-node-token.mjs` | Calling an organizer's own node safely; making its limited token |
+| `server/price.ts`, `shared/money.ts`, `web/src/money.tsx` | The local-money estimate |
+| `scripts/agent-buy.ts`, `web/public/skill.md` | An agent that buys a ticket; instructions for agents |
+| `web/src/` | The pages. `wallet.ts` keeps tickets on the phone; `fibernode.ts` and `walletpage.tsx` run the Fiber wallet in the browser; `fundpage.tsx` and `fundtx.ts` fill it from a JoyID wallet |
 | `scripts/` | Running, testing and hosting the nodes |
 
 ## Limits
 
-- **Guests pay from a Fiber wallet in their browser** or their own Fiber wallet. The browser wallet is filled with test CKB from a faucet by hand, and pays in CKB only for now.
+- **Guests pay from a Fiber wallet in their browser** or their own Fiber wallet. The browser wallet is filled from a JoyID wallet or from the faucet. It pays in CKB. RUSD code is in place but switched off (see below).
 - **Pay at the door works up to 12 days ahead**, because a Fiber lock lasts 14 days at most.
 - **No-shows cost the organizer the sale.** That is the trade for guests trusting them.
 - **One organizer node per server.** Organizers withdraw to their own Fiber wallet from the dashboard, but until then the money sits in the node of the site that sold the ticket. To hold it themselves from the start, organizers run their own copy.
