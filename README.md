@@ -4,20 +4,87 @@
 
 **Buying a ticket shouldn't mean trusting a stranger with your money.**
 
+[![CI](https://github.com/Dami904/kofa/actions/workflows/ci.yml/badge.svg)](https://github.com/Dami904/kofa/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-325%20passing-22C55E?style=flat)](#tested-not-claimed)
+[![Safety checks](https://img.shields.io/badge/safety%20checks-164%20of%20164%20caught-22C55E?style=flat)](#how-we-know-it-holds)
+[![Live](https://img.shields.io/badge/live-kofa--tickets.vercel.app-000000?style=flat)](https://kofa-tickets.vercel.app)
+[![Fiber testnet](https://img.shields.io/badge/Fiber%20v0.10.1-CKB%20testnet-1f1f23?style=flat)](https://github.com/nervosnetwork/fiber/releases/tag/v0.10.1)
+
 Kofa sells event tickets that are paid at the gate. Buying one locks the guest's payment on [Fiber Network](https://github.com/nervosnetwork/fiber), the payment channel network on Nervos CKB. Scanning the ticket releases it to the organizer. If the event is cancelled, the guest can't go, or nobody ever turns up, the money goes back. Nobody has to approve a refund, and until the scan the money is still the guest's.
 
-[The proof](#the-proof) · [How it works](#how-it-works) · [Run it](#run-it) · [What's real, what's simulated](#whats-real-whats-simulated) · [Limits](#limits)
+**[Live site](https://kofa-tickets.vercel.app)** · [Judge it in 90 seconds](#judge-it-in-90-seconds) · [Verify it yourself](#verify-it-yourself-in-30-seconds) · [The proof](#the-proof) · [How it works](#how-it-works) · [Tested, not claimed](#tested-not-claimed) · [What's real, what's simulated](#whats-real-whats-simulated) · [Limits](#limits)
 
-## For judges
+<!--
+  DEMO VIDEO GOES HERE (under the header, before "Judge it in 90 seconds").
+  On GitHub: edit README.md in the browser, drag the .mp4 into this spot and GitHub inserts a
+  https://github.com/user-attachments/assets/... link that plays inline. Then add:
+  - a clickable thumbnail (img.youtube.com/vi/<id>/maxresdefault.jpg wrapped in a link),
+  - a chapter table: | [0:00](youtu.be/<id>?t=0) | the problem | ... with one row per scene,
+  - one paragraph saying what is real in the footage (testnet, our own events, the test wallet),
+  - a "demo video" badge in the row above.
+-->
 
-**Live site:** [kofa-tickets.vercel.app](https://kofa-tickets.vercel.app)
+## Judge it in 90 seconds
 
-No wallet needed. A test wallet on the payment page pays for you, and it is a real second Fiber node.
+**Live site:** [kofa-tickets.vercel.app](https://kofa-tickets.vercel.app). Everything on it is real Fiber testnet money, which has no value. A test wallet on the payment page pays for you, and it is a real second Fiber node.
+
+| | |
+|---|---|
+| **325** | tests passing, in 24 files. They need no keys, coins or blockchain |
+| **164** | safety checks, each removed in turn by `pnpm test:guards`. Every removal was caught by a test |
+| **2** | signatures on every receipt: ed25519 and the post-quantum ML-DSA-65 |
+| **30 s** | how long a ticket's QR stays good. It is signed by the guest's phone, so a screenshot stops working |
 
 1. Open any event marked **Pay at the door** (or make one with **Sell tickets**), get a ticket, and press **Pay with the test wallet**.
 2. On the ticket, look at the three live balances. The money is **locked**, and the organizer's balance hasn't moved. The link under them shows the payment channel on the CKB explorer.
 3. Press **Can't go? Hand it back** and watch it return. Or make your own event with **Sell tickets**, add a gate link, and scan the ticket with a second phone. No second phone? **Testing without a camera** on the ticket gives you the code to paste.
 4. **Where the money is** (in the footer) shows, for every public event, what is locked, paid and returned.
+
+### Verify it yourself in 30 seconds
+
+No account and no key. Any shell with `curl`:
+
+```bash
+L=https://kofa-tickets.vercel.app
+curl -s $L/api/health      # is the organizer's payment node up?
+curl -s $L/api/record      # per public event: sold, let in, locked, paid, returned (and the totals)
+```
+
+What the first printed on 18 December 2026, and the totals part of the second:
+
+```text
+{"ok":true,"organizerNode":true,"demoWallet":true}
+{"sold":1,"letIn":0,"locked":500000000,"pending":0,"paid":0,"returned":0,"lost":0,"refundsOwed":0}
+```
+
+Money is in shannons (100,000,000 = 1 CKB), so `locked` above is 5 CKB held for one guest, and `paid` is 0 because nobody has been scanned in yet.
+
+To check the receipts without trusting our web page, on a clone of this repo:
+
+```bash
+pnpm install
+pnpm verify:receipts
+```
+
+```text
+OK: 38 receipts, each signed twice by Kofa (ed25519 da18943b7c37d367…, post-quantum ML-DSA-65 b7094adffc11491c…), none missing or changed.
+```
+
+It reads only the public list, checks every signature and that each receipt names the one before it, and prints the latest digest. Keep that digest and pass it next time to catch a site that rewrote its own history. [`/proof`](https://kofa-tickets.vercel.app/proof) does the same check in your browser.
+
+## Contents
+
+- [The proof](#the-proof)
+- [How it works](#how-it-works)
+- [What's real, what's simulated](#whats-real-whats-simulated)
+- [Fiber features in use](#fiber-features-in-use)
+- [Run it](#run-it)
+- [How we know it holds](#how-we-know-it-holds)
+- [Tested, not claimed](#tested-not-claimed)
+- [Decisions worth knowing](#decisions-worth-knowing)
+- [Pages](#pages)
+- [Limits](#limits)
+- [Credits](#credits)
 
 ## The proof
 
@@ -98,6 +165,36 @@ More built on the same lock:
 
 Organizers who need money up front can choose **Pay now**. There the server makes the secret and collects as soon as the ticket is saved, so refunds are up to the organizer. The event page always says which one it is.
 
+### Who talks to whom
+
+```mermaid
+flowchart TD
+  subgraph phones["Phones and browsers"]
+    G["Guest<br/>ticket secret and Fiber wallet (WebAssembly)"]
+    S["Gate staff<br/>scanner, opened from a gate link"]
+    O["Organizer<br/>dashboard, opened from a private link"]
+  end
+  subgraph kofa["Kofa: Vercel site, Railway server"]
+    API["API<br/>orders, tickets, gate, receipts (Hono, SQLite)"]
+    W["Watcher<br/>rechecks every unclear order until the node answers"]
+  end
+  subgraph fiber["Fiber testnet"]
+    ON["Organizer's Fiber node<br/>hold invoices: make, settle, cancel"]
+    HUB["Hub node<br/>the guests' browser wallets open a channel to it"]
+  end
+  PUB["/proof<br/>anyone checks the signed receipts"]
+  G -- "hash of the secret only" --> API
+  G -- "pays over Fiber" --> HUB
+  HUB --> ON
+  S -- "signed QR, changes every 30 seconds" --> API
+  O -- "private link" --> API
+  API -- "new, settle or cancel invoice" --> ON
+  W --> ON
+  API -- "signed, chained receipts" --> PUB
+```
+
+The server never holds the guest's secret before the gate, and the only thing that decides whether a ticket exists is the organizer's node.
+
 **Why Fiber?** This needs a payment that can be locked for days, opened by one secret, cost almost nothing, and confirm while a queue waits. Fiber's hold invoices do that. Ordinary transfers can't be locked, and card refunds need someone to approve them.
 
 ## What's real, what's simulated
@@ -110,7 +207,20 @@ Organizers who need money up front can choose **Pay now**. There the server make
 - **Simulated, for a quick look:** the test wallet, a Fiber node we run that pays for you. Any other Fiber wallet that can pay a testnet invoice should also work.
 - **Testnet coins only.** They have no value.
 
-## Run it
+## Fiber features in use
+
+Each of these does real work. None is decorative.
+
+| Fiber feature | What Kofa uses it for | Code |
+|---|---|---|
+| **Hold invoices** (`new_invoice` with a payment hash) | The guest's phone makes the secret and sends only its hash. The node can't collect until it is given the secret, so the payment waits locked | [`server/fiber.ts`](server/fiber.ts) |
+| **`settle_invoice`** | The scan at the gate hands the node the secret, and the organizer is paid at that moment | [`server/fiber.ts`](server/fiber.ts) |
+| **`cancel_invoice`** | A cancelled event or a handed-back ticket releases the lock back to the guest | [`server/fiber.ts`](server/fiber.ts) |
+| **`get_invoice` and `get_payment`** | Only the organizer's node can say the money is locked, so a ticket exists only once it says so. An unclear answer is "unknown", never "failed" | [`server/fiber.ts`](server/fiber.ts) |
+| **Channels** (`open_channel`, `shutdown_channel`) | A guest's browser wallet opens one channel to the hub and can close it to get everything back on chain | [`web/src/fibernode.ts`](web/src/fibernode.ts) |
+| **Fiber in the browser (WebAssembly)** | A real Fiber node runs on the guest's own device, so no app or extension is needed | [`web/src/fibernode.ts`](web/src/fibernode.ts) |
+| **`send_payment`** | Organizer withdrawals: Kofa pays the invoice the organizer pasted from their own Fiber wallet. A browser wallet also pays with it | [`server/fiber.ts`](server/fiber.ts) · [`web/src/fibernode.ts`](web/src/fibernode.ts) |
+
 
 Needs Node 24.2 or later and pnpm (`corepack enable` installs the right version). The tests need no keys, coins or blockchain.
 
@@ -141,6 +251,27 @@ Putting it online, and every setting: [hosting](docs/HOSTING.md).
 | `test/receipt.test.ts`, `test/ownnode.test.ts`, `test/price.test.ts` | Receipts catch any change, gap or reorder; a stranger's node address can't reach Kofa's network and a token that can send is refused; no made-up rates |
 | `pnpm test:guards` | Every safety check in `scripts/mutate.mjs`, each removed in turn. Every time, a test fails (`--only=deposit` runs some) |
 
+### Tested, not claimed
+
+Each claim and a test that fails if it stops being true. `pnpm test:guards` goes further: it removes each safety check in turn and confirms a test notices.
+
+| Claim | Test that fails if it stops being true |
+|---|---|
+| The guest is let in once and the organizer is paid at that moment | `lets the guest in once and pays the organizer at that moment` ([core.test.ts](test/core.test.ts)) |
+| Two scans at the same instant let one person in | `two scans at the same instant: one gets in` ([core.test.ts](test/core.test.ts)) |
+| The last seat never goes to two people | `never gives the last seat to two people` ([core.test.ts](test/core.test.ts)) |
+| A lost answer never makes a second invoice | `lost answer while making the invoice: finds it again, makes only one` ([core.test.ts](test/core.test.ts)) |
+| A lost answer never pays the organizer twice | `lost answer while collecting: ends up paid, exactly once` ([core.test.ts](test/core.test.ts)) |
+| A crash right after the scan loses nothing | `server crash right after the scan: a fresh server collects from the saved record` ([core.test.ts](test/core.test.ts)) |
+| An unclear answer is never taken as a failure | `tells a refusal from an unclear answer` ([node.test.ts](test/node.test.ts)) |
+| The payment secret never leaves the guest's phone before the gate | `never the payment secret, the signing key, a private link or a gate code` ([core.test.ts](test/core.test.ts)) |
+| A gate link can only check people in | `a gate key can't open the dashboard or cancel the event, and no key opens nothing` ([core.test.ts](test/core.test.ts)) |
+| The ticket key is saved before any order | `saves the seed before any order exists, and survives a closed tab` ([wallet.test.ts](test/wallet.test.ts)) |
+| A deposit ticket is two locks or none | `only one of the two paid in time: both are cancelled and the guest gets everything back` ([deposit.test.ts](test/deposit.test.ts)) |
+| One invite code buys one ticket, even when two people race | `two people racing on one code: only one gets it` ([invite.test.ts](test/invite.test.ts)) |
+| A token that could send money from an organizer's node is refused | `refuses a token that could send money from the organizer's node` ([ownnode.test.ts](test/ownnode.test.ts)) |
+| A changed, removed or reordered receipt is caught | `a changed amount, a removed receipt, a swapped order or another key are all caught` ([receipt.test.ts](test/receipt.test.ts)) |
+
 ## Decisions worth knowing
 
 - **Only the organizer's node decides.** No ticket exists until it says the money is locked. The guest's screen is never believed.
@@ -165,6 +296,23 @@ Putting it online, and every setting: [hosting](docs/HOSTING.md).
 | `scripts/agent-buy.ts`, `web/public/skill.md` | An agent that buys a ticket; instructions for agents |
 | `web/src/` | The pages. `wallet.ts` keeps tickets on the phone; `fibernode.ts` and `walletpage.tsx` run the Fiber wallet in the browser; `fundpage.tsx` and `fundtx.ts` fill it from a JoyID wallet |
 | `scripts/` | Running, testing and hosting the nodes |
+
+## Pages
+
+| Page | What it shows |
+|---|---|
+| [`/`](https://kofa-tickets.vercel.app) | Events with pictures, live totals, how it works in short |
+| [`/e/<event>`](https://kofa-tickets.vercel.app) | One event: price, seats left, how the payment is held, Get a ticket |
+| [`/pay/<order>`](https://kofa-tickets.vercel.app) and `/t/<ticket>` | Paying, then the ticket with its changing QR and the three balances |
+| [`/tickets`](https://kofa-tickets.vercel.app/tickets) | Tickets saved in this browser |
+| [`/wallet`](https://kofa-tickets.vercel.app/wallet) and [`/fund`](https://kofa-tickets.vercel.app/fund) | The browser wallet, and filling it from a JoyID wallet or the faucet |
+| [`/new`](https://kofa-tickets.vercel.app/new) | Make an event, with a live preview of its card |
+| `/manage/<event>` | The organizer's dashboard, opened only from the private link |
+| `/gate` | The scanner, opened only from a gate link |
+| [`/record`](https://kofa-tickets.vercel.app/record) | For every public event: sold, let in, locked, paid, returned |
+| [`/proof`](https://kofa-tickets.vercel.app/proof) | Signed receipts, checked in your browser |
+| [`/how`](https://kofa-tickets.vercel.app/how) · [`/pricing`](https://kofa-tickets.vercel.app/pricing) · [`/organizers`](https://kofa-tickets.vercel.app/organizers) · [`/trust`](https://kofa-tickets.vercel.app/trust) · [`/terms`](https://kofa-tickets.vercel.app/terms) | How it works in detail, pricing, for organizers, trust and safety, terms and privacy |
+| [`/skill.md`](https://kofa-tickets.vercel.app/skill.md) · [`/.well-known/agent.json`](https://kofa-tickets.vercel.app/.well-known/agent.json) | Instructions for AI agents that buy tickets |
 
 ## Limits
 
