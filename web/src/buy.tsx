@@ -129,6 +129,13 @@ export function PayPage({ id }: { id: string }) {
             <p className="price">{ckb(o.amountCkb, o.event.asset)}</p>
             <p className={`timer ${left < 60 ? "late" : ""}`}>{left > 0 ? `Seat held for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Time's up. Checking one last time…"}</p>
             <div className="howpay"><strong>{modeWords(o.event.mode).name}</strong><p>{o.event.mode === "door" ? "When you pay, the money is locked, not sent. Your ticket appears here the moment it's locked." : "Your ticket appears here when the payment arrives."}</p></div>
+            {o.event.asset === "CKB" && (
+              <div className="demopay">
+                <strong>Pay from this browser</strong>
+                <p>Your own Fiber wallet, running right here on this device. Set it up once with free test CKB.</p>
+                <a className="btn line wide" href={`/wallet?pay=${o.id}`}>Pay with my browser wallet</a>
+              </div>
+            )}
             {o.demoWallet && (
               <div className="demopay">
                 <strong>No Fiber wallet?</strong>

@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import { Watchdog, webhook } from "./alert.ts";
 import path from "node:path";
+import type http from "node:http";
+import { hintFrom, proxyUpgrades } from "./hub.ts";
 import { serve } from "@hono/node-server";
 import { buildApi } from "./api.ts";
 import { Kofa } from "./core.ts";
@@ -35,7 +37,19 @@ if (payer) {
     app.payer = null;
   }
 }
-const demo = env.DEMO_WALLET === "off" ? null : new DemoWallet(new FiberNode(env.GUEST_RPC ?? "http://127.0.0.1:8237", env.GUEST_TOKEN), env.ORGANIZER_P2P ?? "/ip4/127.0.0.1/tcp/8228", 20 * 100_000_000);
+const guestNode = new FiberNode(env.GUEST_RPC ?? "http://127.0.0.1:8237", env.GUEST_TOKEN);
+const demo = env.DEMO_WALLET === "off" ? null : new DemoWallet(guestNode, env.ORGANIZER_P2P ?? "/ip4/127.0.0.1/tcp/8228", 20 * 100_000_000);
+// The hub: the guest node also accepts channels from Fiber nodes running in guests' browsers, and settles their
+// locks with the organizer while their device is off. Browsers reach it through this site (see server/hub.ts).
+let hubKey: Promise<string> | null = null;
+const hubPubkey = () => (hubKey ??= guestNode.call<{ pubkey: string }>("node_info", {}).then((i) => i.pubkey, (e) => { hubKey = null; throw e; }));
+const hub = demo && env.HUB !== "off" ? {
+  pubkey: hubPubkey,
+  host: env.PUBLIC_HOST ?? env.RAILWAY_PUBLIC_DOMAIN,
+  hint: async () => (demo.organizerPeer ? hintFrom(await hubPubkey(), demo.organizerPeer, await guestNode.channels()) : null),
+} : null;
+// Without the organizer's id the hub can't tell its own channel from guests' ones, or show wallets the way there.
+if (hub && !demo?.organizerPeer) log.error("hub_config", "ORGANIZER_P2P has no /p2p/<id>: browser wallets won't find a route, and the test wallet's balance will include guests' channels. Set it to the organizer node's full address.");
 
 // Refuse to run with a token that could take money from the organizer's node, or that can't do the job.
 // If the node is down, wait until we can check.
@@ -64,5 +78,9 @@ if (env.ALERT_WEBHOOK_URL) {
 }
 
 const port = Number(env.PORT ?? 8787);
-const site = buildSite(buildApi(app, { demo, trustProxy: env.TRUST_PROXY === "1", proxyKey: env.PROXY_KEY }), env.WEB_DIR ?? "dist", { app, trustProxy: env.TRUST_PROXY === "1" });
-serve({ fetch: site.fetch, port, hostname: env.HOST ?? "127.0.0.1" }, () => log.info("listening", { port, demoWallet: Boolean(demo), payouts: Boolean(payer), alerts: Boolean(env.ALERT_WEBHOOK_URL) }));
+const site = buildSite(buildApi(app, { demo, hub, trustProxy: env.TRUST_PROXY === "1", proxyKey: env.PROXY_KEY }), env.WEB_DIR ?? "dist", { app, trustProxy: env.TRUST_PROXY === "1" });
+const server = serve({ fetch: site.fetch, port, hostname: env.HOST ?? "127.0.0.1" }, () => log.info("listening", { port, demoWallet: Boolean(demo), payouts: Boolean(payer), alerts: Boolean(env.ALERT_WEBHOOK_URL), hub: Boolean(hub) }));
+if (hub) {
+  const [host, p2p] = (env.HUB_P2P ?? "127.0.0.1:8238").split(":");
+  proxyUpgrades(server as unknown as http.Server, { host, port: Number(p2p) }, { trustProxy: env.TRUST_PROXY === "1" });
+}

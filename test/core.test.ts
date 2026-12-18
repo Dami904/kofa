@@ -427,7 +427,7 @@ describe("the public record", () => {
   });
   it("is still served when the test wallet's node is down, and says why in the log", async () => {
     const s = setup(), lines: string[] = [], spy = vi.spyOn(console, "error").mockImplementation((x) => void lines.push(String(x)));
-    const demo = { node: { channelTxs: () => Promise.reject(new Error("node is down")) } } as never;
+    const demo = { channelTxs: () => Promise.reject(new Error("node is down")) } as never;
     process.env.LOG = "on";
     try {
       const r = await buildApi(s.app, { demo }).request("/api/record");
@@ -440,7 +440,7 @@ describe("the public record", () => {
     }
   });
   it("asks the node for its channels once, however many people are looking", async () => {
-    const s = setup(), channelTxs = vi.fn(async () => ["0xaa"]), api = buildApi(s.app, { demo: { node: { channelTxs } } as never });
+    const s = setup(), channelTxs = vi.fn(async () => ["0xaa"]), api = buildApi(s.app, { demo: { channelTxs } as never });
     const look = async () => ((await (await api.request("/api/record")).json()) as { channels: string[] }).channels;
     expect(await Promise.all([look(), look(), look()])).toEqual([["0xaa"], ["0xaa"], ["0xaa"]]);
     expect(channelTxs).toHaveBeenCalledTimes(1);

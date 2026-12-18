@@ -4,6 +4,7 @@ import type { Asset } from "../shared/asset.ts";
 import type { OrderRow } from "./db.ts";
 import { Refusal } from "./core.ts";
 import { FiberNode, FiberRefused, type Balances } from "./fiber.ts";
+import { peerIdOf } from "./hub.ts";
 import { log } from "./log.ts";
 
 export class DemoWallet {
@@ -11,11 +12,16 @@ export class DemoWallet {
   private organizerAddress: string;
   private maxAmount: number;
   private paying = new Set<string>();
+  /** The organizer node's p2p id, from its address. This node is also the hub, so it has guests' channels too. */
+  readonly organizerPeer: string | null;
   constructor(node: FiberNode, organizerAddress: string, maxAmount: number) {
     this.node = node;
     this.organizerAddress = organizerAddress;
     this.maxAmount = maxAmount;
+    this.organizerPeer = /\/p2p\/(\w+)/.exec(organizerAddress)?.[1] ?? null;
   }
+  /** Only the channel to the organizer is the test wallet's own money. */
+  private mine = (pubkey: string) => !this.organizerPeer || peerIdOf(pubkey) === this.organizerPeer;
   async pay(o: OrderRow, asset: Asset = "CKB") {
     if (o.status !== "waiting" || !o.invoice) throw new Refusal("not_payable", "This order is no longer waiting for payment.");
     if (o.amount > this.maxAmount) throw new Refusal("over_limit", "The demo wallet only pays for small tickets. Use your own Fiber wallet for this one.");
@@ -23,7 +29,7 @@ export class DemoWallet {
     this.paying.add(o.id);
     try {
       // Stops one visitor from locking up the whole demo wallet.
-      const { held, spendable } = await this.node.balances(asset).catch((e) => {
+      const { held, spendable } = await this.node.balances(asset, this.mine).catch((e) => {
         log.error("demo_balances", e, { orderId: o.id });
         throw new Refusal("demo_offline", "The demo wallet is offline right now. Nothing was charged.", 503);
       });
@@ -42,11 +48,13 @@ export class DemoWallet {
       this.paying.delete(o.id);
     }
   }
-  balances = (): Promise<Balances> => this.node.balances();
+  balances = (): Promise<Balances> => this.node.balances("CKB", this.mine);
+  /** The funding transactions of the test wallet's own channels (not guests' browser channels on the same node). */
+  channelTxs = async (): Promise<string[]> => (await this.node.channels()).flatMap((c) => (this.mine(c.pubkey) && /^0x[0-9a-f]{72}$/.test(c.channel_outpoint ?? "") ? [c.channel_outpoint!.slice(0, 66)] : []));
   /** Nodes don't always find each other again after a restart, so check and reconnect. */
   async keepConnected() {
     try {
-      const ch = await this.node.channels();
+      const ch = (await this.node.channels()).filter((c) => this.mine(c.pubkey));
       if (!ch.length || ch.some((c) => c.enabled === false) || !(await this.peersInclude(ch.map((c) => c.pubkey)))) {
         await this.node.connect(this.organizerAddress);
         log.info("demo_reconnect");

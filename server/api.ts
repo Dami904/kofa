@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Kofa, Refusal } from "./core.ts";
 import type { EventRow, PayoutRow } from "./db.ts";
 import type { DemoWallet } from "./demo.ts";
+import { HUB_MIN_CKB, hubAddress, peerIdOf, type HopHint } from "./hub.ts";
 import { log } from "./log.ts";
 import { ticketCheck } from "../shared/ticket.ts";
 
@@ -54,7 +55,7 @@ function visitor(c: Context, opts: { trustProxy?: boolean; proxyKey?: string }) 
   return (opts.trustProxy && c.req.header("x-real-ip")) || (c.env as { incoming?: { socket?: { remoteAddress?: string } } })?.incoming?.socket?.remoteAddress || "local";
 }
 
-export function buildApi(app: Kofa, opts: { demo?: DemoWallet | null; trustProxy?: boolean; proxyKey?: string } = {}) {
+export function buildApi(app: Kofa, opts: { demo?: DemoWallet | null; trustProxy?: boolean; proxyKey?: string; hub?: { pubkey: () => Promise<string>; host?: string; hint?: () => Promise<HopHint | null> } | null } = {}) {
   const api = new Hono().basePath("/api");
   // Anyone may open the public record, so its two costly parts are shared between visitors: adding up every ticket,
   // and asking the node for its channels (which hardly ever change). A node that is down gets a rest before the next try.
@@ -63,7 +64,7 @@ export function buildApi(app: Kofa, opts: { demo?: DemoWallet | null; trustProxy
   const channels = { until: 0, txs: [] as string[], asking: null as Promise<void> | null };
   const channelTxs = async () => {
     if (opts.demo && app.now() >= channels.until)
-      await (channels.asking ??= opts.demo.node.channelTxs().then(
+      await (channels.asking ??= opts.demo.channelTxs().then(
         (txs) => void Object.assign(channels, { txs, until: app.now() + 60_000 }),
         (e) => { log.error("node_unreachable", e, { doing: "record" }); channels.until = app.now() + 20_000; },
       ).finally(() => (channels.asking = null)));
@@ -90,6 +91,14 @@ export function buildApi(app: Kofa, opts: { demo?: DemoWallet | null; trustProxy
   api.get("/health", async (c) => {
     const ok = (p: Promise<unknown>) => p.then(() => true, (e) => (log.error("health", e), false));
     return c.json({ ok: true, organizerNode: await ok(app.fiber.balances()), demoWallet: opts.demo ? await ok(opts.demo.balances()) : null });
+  });
+  // Where a Fiber node in the guest's browser connects. The hub settles locks with the organizer while the guest is away.
+  api.get("/hub", async (c) => {
+    if (!opts.hub) throw new Refusal("no_hub", "Paying from this browser isn't switched on here.", 404);
+    limit(c, "hub", 30);
+    const pubkey = await opts.hub.pubkey();
+    const hint = opts.hub.hint ? await opts.hub.hint().catch((e) => (log.error("hub_hint", e), null)) : null;
+    return c.json({ pubkey, address: hubAddress(opts.hub.host ?? c.req.header("host") ?? "127.0.0.1:8787", peerIdOf(pubkey)), minCkb: HUB_MIN_CKB, hint });
   });
   api.get("/events", (c) => c.json({ events: app.events().map(view) }));
   api.post("/events", async (c) => {
@@ -189,7 +198,7 @@ export function buildApi(app: Kofa, opts: { demo?: DemoWallet | null; trustProxy
   // The two balances side by side, for the demo. Only exists when the demo wallet does.
   api.get("/demo/balances", async (c) => {
     if (!opts.demo) throw new Refusal("no_demo", "The demo wallet is switched off.", 404);
-    const [org, guest, channelTxs] = await Promise.all([app.fiber.balances(), opts.demo.balances(), opts.demo.node.channelTxs()]);
+    const [org, guest, channelTxs] = await Promise.all([app.fiber.balances(), opts.demo.balances(), opts.demo.channelTxs()]);
     return c.json({ organizerCkb: org.spendable / CKB, guestCkb: guest.spendable / CKB, lockedCkb: org.held / CKB, channelTxs });
   });
 

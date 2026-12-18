@@ -84,6 +84,7 @@ This is **pay at the door**, the main mode.
 
 More built on the same lock:
 
+- **A Fiber wallet in the guest's browser.** A real Fiber node runs on the guest's own phone, tablet or laptop (Fiber's WebAssembly build). It opens one channel to Kofa's always-on hub, funded from the guest's own test CKB. At the gate the hub and the organizer settle the lock between themselves, so the guest's device can be off; it catches up next time. The guest can close the channel any time and get everything back at their own address, and back up the wallet with a passphrase.
 - **Get paid.** Organizers withdraw collected money to their own Fiber wallet from the dashboard.
 - **Stablecoin prices.** Price an event in RUSD, a US-dollar stablecoin on Fiber, instead of CKB.
 - **Pass it on.** A guest who can't go sends their ticket to someone they choose. It moves to the new phone, and the old QR stops working.
@@ -99,7 +100,8 @@ Organizers who need money up front can choose **Pay now**. There the server make
 
 - **Real:** every payment, lock, return and balance. They happen on Fiber testnet nodes.
 - **Shared:** every event on one Kofa site is paid into one organizer node. Organizers who run their own copy are paid directly.
-- **Simulated:** the guest. The test wallet is a Fiber node we run, because few people have a Fiber wallet yet. Any other Fiber wallet that can pay a testnet invoice should work; we have paid through two public nodes, but not from a phone wallet.
+- **Real, on the guest's device:** the browser wallet. Tested on 18 December: it opened its own 500 CKB channel to the hub, bought a pay-at-the-door ticket through the site, the gate collected it while the wallet was closed, and closing the channel returned the rest to the wallet's own address on chain.
+- **Simulated, for a quick look:** the test wallet, a Fiber node we run that pays for you. Any other Fiber wallet that can pay a testnet invoice should also work.
 - **Testnet coins only.** They have no value.
 
 ## Run it
@@ -128,7 +130,8 @@ Putting it online, and every setting: [hosting](docs/HOSTING.md).
 | `test/core.test.ts` | Seats, locks, the gate, returns, crashes and lost answers, including 40 random nights with a failing node |
 | `test/wallet.test.ts`, `test/qr.test.ts` | The ticket key is saved before any order; the scanner reads blurry, dark and tilted codes |
 | `test/node.test.ts`, `test/channel.test.ts`, `test/rpc.test.ts`, `test/site.test.ts` | Unclear answers are never taken as failure; the channel is never opened twice; page security |
-| `pnpm test:guards` | 95 safety checks, each removed in turn. Every time, a test fails |
+| `test/hub.test.ts`, `test/walletpay.test.ts`, `test/walletkeys.test.ts` | The hub passes only WebSockets, within limits per visitor; the browser wallet calls a payment failed only when Fiber says so, never closes with money locked, and its backup can't be opened without the passphrase |
+| `pnpm test:guards` | 110 safety checks, each removed in turn. Every time, a test fails |
 
 ## Decisions worth knowing
 
@@ -145,12 +148,14 @@ Putting it online, and every setting: [hosting](docs/HOSTING.md).
 | `server/core.ts` | Seats, orders, tickets, gate, returns |
 | `server/fiber.ts`, `server/demo.ts` | All calls to a Fiber node; the test wallet |
 | `server/api.ts`, `server/site.ts` | Web API; serves the pages |
-| `web/src/` | The pages. `wallet.ts` keeps tickets on the phone |
+| `server/hub.ts` | Passes browsers' Fiber connections to the hub; the route to the organizer |
+| `shared/walletkeys.ts`, `shared/walletpay.ts` | Browser wallet keys and sealed backup; its payment decisions |
+| `web/src/` | The pages. `wallet.ts` keeps tickets on the phone; `fibernode.ts` and `walletpage.tsx` run the Fiber wallet in the browser |
 | `scripts/` | Running, testing and hosting the nodes |
 
 ## Limits
 
-- **Guests need a Fiber wallet** outside this demo. This is the biggest thing in the way of real use.
+- **Guests pay from a Fiber wallet in their browser** or their own Fiber wallet. The browser wallet is filled with test CKB from a faucet by hand, and pays in CKB only for now.
 - **Pay at the door works up to 12 days ahead**, because a Fiber lock lasts 14 days at most.
 - **No-shows cost the organizer the sale.** That is the trade for guests trusting them.
 - **One organizer node per server.** Organizers withdraw to their own Fiber wallet from the dashboard, but until then the money sits in the node of the site that sold the ticket. To hold it themselves from the start, organizers run their own copy.

@@ -56,3 +56,28 @@ unfinished order with the node once a second until the node gives a definite ans
 ## Not checked yet
 
 Locks actually held for days (`pnpm live:days`): two 12-day test locks have been running since 17 December.
+
+## A Fiber node in the guest's browser (fiber-js 0.10.1), measured 18 December 2026
+
+Tested with `@nervosnetwork/fiber-js@0.10.1` in Chromium, against our own v0.10.1 node acting as the hub.
+
+| What | Measured |
+|---|---|
+| Download | The engine chunk (`dist/assets/dist-*.js`) is 16.6 MB, 7.4 MB gzipped (the Fiber engine as WebAssembly). Cached after the first load. |
+| Page needs | Cross-origin isolation (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`): it uses `SharedArrayBuffer`. Config values must be YAML strings (`"false"`, not `false`). |
+| Start | 6 to 8.5 s on a laptop. Identity and channels live in IndexedDB and survive a reload (same node id after reload). |
+| Reaching our node | Over WebSocket on the node's normal p2p port (`/ip4/…/tcp/8238/ws/p2p/<peer id>`); no extra setting needed (`reuse_port_for_websocket` defaults to on). |
+| Being given a channel with no CKB of its own | Doesn't work: the browser node never accepts (`NegotiatingFunding` forever on the opener's side; `abandon_channel` clears it). Each side needs its own on-chain reserve. |
+| Opening a channel itself | Works with on-chain CKB at its own key: 300 CKB funding gave about 200 CKB to spend (the rest is the reserve). Ready after on-chain confirmation, about a minute. |
+| Paying a normal invoice through the hub | `Success` in 1.1 s, fee 0.005 CKB. |
+| Paying a Kofa hold invoice | Stays `Inflight` (locked); Kofa issued the ticket. |
+| Gate scan while the browser node is closed | The organizer was paid (`paid`) with the guest's node offline: the lock is settled between the hub and the organizer. |
+| Reopening later | The browser node caught up by itself: balance went down by exactly the two payments plus fees, nothing left locked. |
+
+### Paying from the browser node to the organizer, measured 18 December
+
+- A wallet that just started knew 669 public channels but none of the hub's: our nodes don't announce themselves, so `send_payment` with the invoice failed with `PathFind error: no path found`.
+- `send_payment` with `hop_hints` *and* an invoice is refused: `invoice does not support hop hints`.
+- What works: `build_router` with both hops named by channel outpoint (`[{hub, wallet↔hub outpoint}, {organizer, hub↔organizer outpoint}]`), then `send_payment_with_router` with the invoice. It doesn't need the channels on the map. The server gives the hub↔organizer outpoint in `/api/hub`.
+- Full run through the site: 500 CKB channel → 400 CKB to spend; a 7 CKB pay-at-the-door ticket locked and issued; gate scan with the wallet closed → organizer paid; spendable afterwards 392.993 (fee 0.007).
+- `shutdown_channel` with the wallet's own secp256k1 lock as `close_script`: the hub agreed at once; 492.99 CKB (balance plus reserve) reached the wallet's address within about a minute.

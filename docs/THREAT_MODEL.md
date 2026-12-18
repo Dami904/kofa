@@ -12,6 +12,8 @@
 | Demo wallet node | Pays invoices made by this server | Test coins only |
 | Server's token for the organizer's node | Make, read, collect and cancel invoices; read channels | Can't send money or close channels. The server tests this at start and refuses to run with a token that can |
 | Server's payout token for the organizer's node | Send payments and check them; nothing else | **Can send all the money in the organizer's channels.** Kept apart from the everyday token, which still can't send, and used only by the payout code, which pays each event only what it collected. Without it payouts are switched off. `pnpm live:tokens:check` proves what it can and can't do |
+| Guest's browser wallet keys (guest's device only, and in their backup) | Own the guest's on-chain CKB and their channel to the hub | Thief can spend that test CKB. The backup is sealed with the guest's passphrase (PBKDF2, 600,000 rounds, AES-GCM); Kofa never sees keys or passphrase |
+| Hub (the test wallet's node, also the guests' channel partner) | Forwards guests' payments to the organizer; holds the other side of each guest's channel | Can't take a guest's money: a channel only pays out by the guest's signed updates. If it vanishes, the guest's wallet force-closes and waits out the delay on chain. It could refuse to forward, which only stops new payments |
 | Kofa server | Decides who gets in; talks to the node | See below |
 
 Admin and gate links are stored only as fingerprints. Unknown or missing keys are refused.
@@ -34,6 +36,15 @@ Both nodes and the web server share one container. Their keys are made on its di
 - Organizers' browsers make the admin key and gate keys themselves (32 random bytes), so a form sent twice after a lost answer makes one event or link. The server refuses short keys and never lets one event's key make a link for another.
 - A ticket link is checked against a short public fingerprint of the ticket's key before it's saved, so a wrong link can't replace a working ticket.
 - A private ticket link holds the ticket seed. Whoever has it can use the ticket. It never replaces a ticket already on a phone.
+
+## The browser wallet
+- The wallet page is the only page that runs the Fiber engine. It is served cross-origin isolated (COOP `same-origin`, COEP `require-corp`) and its CSP adds only `'wasm-unsafe-eval'`, workers from `blob:`, and connections to the public CKB node and the hub. Every other page keeps the strict policy.
+- Browsers reach the hub through the site's own address: the server passes WebSocket upgrades, and nothing else, straight to the hub's Fiber port (at most 500 at once). Fiber's own encryption runs end to end; the server can't read or change it.
+- Payments go over a route the wallet builds itself (wallet → hub → organizer) from the hub's channel the server names. A lying server could name a wrong channel; the payment would then fail, not go elsewhere: the invoice fixes who is paid and how much.
+- Running one wallet on two devices at once can lose money (two copies of a channel). The page says so, and "forget it here" deletes the keys and node data after a restore elsewhere.
+- On `localhost` only, the page puts the running engine on `globalThis.kofaFiber` for debugging. Never on a public address.
+- The wallet never sends one invoice twice. After a lost answer it only asks its node what happened, and says "can't tell yet" rather than "failed" (Fiber also refuses a second payment for the same invoice: "Payment session already exists").
+- Kofa can't move the guest's money, but it serves the page. A changed page could steal the keys (see "A dishonest website"). This is the same trust any web wallet asks for.
 
 ## Checks at the gate
 1. Gate link is active, and checked again just before letting someone in

@@ -1,6 +1,6 @@
 import "@fontsource-variable/archivo/wdth.css";
 import "./style.css";
-import { StrictMode, useEffect, useState, type ReactElement } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { EventPage, PayPage } from "./buy.tsx";
 import { GatePage } from "./gate.tsx";
@@ -10,6 +10,8 @@ import { ManagePage, NewEventPage } from "./organize.tsx";
 import { RecordPage } from "./record.tsx";
 import { ClaimPage, TicketPage, TicketsPage } from "./ticket.tsx";
 import { Footer, Header, Problem } from "./ui.tsx";
+// The wallet page, and the Fiber engine behind it, load only when someone opens it.
+const WalletPage = lazy(() => import("./walletpage.tsx").then((m) => ({ default: m.WalletPage })));
 
 function page(path: string): [ReactElement, string, boolean?] {
   const [, a, b] = path.split("/");
@@ -24,6 +26,7 @@ function page(path: string): [ReactElement, string, boolean?] {
   if (a === "manage" && b) return [<ManagePage key={b} slug={b} />, "Dashboard"];
   if (a === "record") return [<RecordPage />, "Where the money is"];
   if (a === "how") return [<HowPage />, "How it works"];
+  if (a === "wallet") return [<Suspense fallback={<main className="wrap page"><p className="loading" role="status">Loading the wallet…</p></main>}><WalletPage /></Suspense>, "Your wallet"];
   return [<Problem title="Page not found" text="This address doesn't go anywhere." />, "Not found"];
 }
 
@@ -34,6 +37,12 @@ function App() {
     addEventListener("popstate", on);
     return () => removeEventListener("popstate", on);
   }, []);
+  // The wallet page needs a page load of its own (the server sends it isolated). Reached by an in-app link, load it.
+  useEffect(() => {
+    if (path !== "/wallet" || crossOriginIsolated || sessionStorage.getItem("kofa.walletReload") === location.href) return;
+    sessionStorage.setItem("kofa.walletReload", location.href);
+    location.reload();
+  }, [path]);
   const [el, title, bare] = page(path);
   useEffect(() => { document.title = title.startsWith("Kofa") ? title : `${title} · Kofa`; }, [title]);
   return bare ? el : <><a className="skip" href="#main">Skip to content</a><Header /><div id="main">{el}</div><Footer /></>;

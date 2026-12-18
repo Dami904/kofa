@@ -100,9 +100,10 @@ export class FiberNode implements Fiber, Payer {
     return (await this.channels()).flatMap((c) => (/^0x[0-9a-f]{72}$/.test(c.channel_outpoint ?? "") ? [c.channel_outpoint!.slice(0, 66)] : []));
   }
   /** Balances in one coin: each channel holds either CKB or one token. */
-  async balances(asset: Asset = "CKB"): Promise<Balances> {
+  /** `only` picks which channels count, by the peer's public key. */
+  async balances(asset: Asset = "CKB", only: (pubkey: string) => boolean = () => true): Promise<Balances> {
     const b = { canReceive: 0, held: 0, spendable: 0 };
-    for (const c of (await this.channels()).filter((c) => assetOf(c.funding_udt_type_script) === asset)) {
+    for (const c of (await this.channels()).filter((c) => assetOf(c.funding_udt_type_script) === asset && only(c.pubkey))) {
       // Observed on v0.10.1: local/remote balances still include locked money, so take it off.
       b.held += Number(c.received_tlc_balance) + Number(c.offered_tlc_balance);
       b.spendable += Number(c.local_balance) - Number(c.offered_tlc_balance);

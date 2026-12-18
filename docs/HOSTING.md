@@ -21,9 +21,10 @@ Backend deploys are manual (`railway up`). The repository is not connected to Ra
 
 ### Website
 
-1. Put the backend's address in `vercel.json` (it appears twice).
+1. Put the backend's address in `vercel.json` (three times: the `/api` route, the link-preview route and the `/wallet` policy).
 2. Set `PROXY_KEY` on Vercel to the same long random value as on Railway. With it, the backend trusts the visitor address Vercel passes on. Without it, limits on tries count all visitors as one.
-3. Link previews in chat apps need the event's name in the page, so `vercel.json` sends known preview bots to the backend.
+3. Vercel can't pass WebSockets on, so on the Vercel site the browser wallet connects to the backend's own address (`wss://…railway.app`). `vercel.json`'s `/wallet` route allows that address; keep it the same as the backend's.
+4. Link previews in chat apps need the event's name in the page, so `vercel.json` sends known preview bots to the backend.
 
 ## Taking an event off the public pages
 
@@ -46,6 +47,9 @@ Set as environment variables. Only `ORGANIZER_TOKEN` (and `GUEST_TOKEN`, with th
 | `ALERT_WEBHOOK_URL` | none: problems only in the log | A Discord or Slack incoming-webhook address. The server posts there when the payment node is down for 2 minutes, or money is stuck or lost. Treat it as a secret |
 | `CKB_RPC` | `https://testnet.ckbapp.dev/` | A CKB node to read the newest block from, for fair draws |
 | `PAYOUT_TOKEN` | none: withdrawals off | Token that lets the organizer's node send payouts, and nothing else |
+| `HUB` | on (with the test wallet) | `off` stops browser wallets connecting to the hub |
+| `HUB_P2P` | `127.0.0.1:8238` | The hub node's Fiber port, where browser connections are passed |
+| `PUBLIC_HOST` | `RAILWAY_PUBLIC_DOMAIN` | Public name browsers dial for the hub (`wss://<name>`). If it changes, change the `wss://` address in `vercel.json`'s `/wallet` route too |
 | `SITE_NAME` | `Kofa` | Name shown at the start of alert messages |
 | `ORGANIZER_P2P` | `/ip4/127.0.0.1/tcp/8228` | Where the demo wallet connects to the organizer |
 | `DEMO_WALLET` | on | `off` removes the demo wallet |

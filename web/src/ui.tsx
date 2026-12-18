@@ -31,6 +31,7 @@ export function Header() {
           {link("/how", "How it works")}
           {link("/record", "Money")}
           {link("/tickets", "My tickets")}
+          <a href="/wallet" aria-current={at === "/wallet" ? "page" : undefined}>Wallet</a>
         </nav>
         <Link href="/new" className="btn small">Sell tickets</Link>
       </div>

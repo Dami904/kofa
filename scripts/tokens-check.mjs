@@ -31,6 +31,8 @@ await t("refused", "organizer token disconnects a peer", O, "disconnect_peer", {
 await t("allowed", "demo token pays", G, "send_payment", { dry_run: true }, guest);
 await t("refused", "demo token closes a channel", G, "shutdown_channel", {}, guest);
 await t("refused", "demo token makes invoices", G, "new_invoice", {}, guest);
+await t("allowed", "demo token reads the node's identity (the hub address)", G, "node_info", undefined, guest);
+await t("refused", "demo token makes a backup", G, "backup", {}, guest);
 await t("allowed", "payout token pays", O, "send_payment", { dry_run: true }, payout);
 await t("allowed", "payout token checks a payment", O, "get_payment", { payment_hash: hash }, payout);
 await t("refused", "payout token makes invoices", O, "new_invoice", {}, payout);

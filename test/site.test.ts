@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApi } from "../server/api.ts";
-import { buildSite } from "../server/site.ts";
+import { buildSite, walletCsp } from "../server/site.ts";
 import { setup } from "./fake.ts";
 
 describe("the website", () => {
@@ -23,6 +23,32 @@ describe("the website", () => {
       expect(await r.text()).toContain("Kofa");
       expect(r.headers.get("cache-control")).toBe("no-cache");
     }
+  });
+  it("serves the browser wallet page isolated, with just the extra rights the Fiber engine needs", async () => {
+    const r = await site.request("/wallet");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    expect(r.headers.get("cross-origin-embedder-policy")).toBe("require-corp");
+    const csp = r.headers.get("content-security-policy")!;
+    expect(csp).toContain("'wasm-unsafe-eval'");
+    expect(csp).toContain("worker-src 'self' blob:");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).not.toContain("unsafe-inline");
+    // Every other page keeps the strict policy and no isolation.
+    const home = await site.request("/");
+    expect(home.headers.get("cross-origin-embedder-policy")).toBeNull();
+    expect(home.headers.get("content-security-policy")).not.toContain("wasm");
+    const asset = await site.request("/assets/app-1.js");
+    expect(asset.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+  });
+  it("vercel.json gives the wallet page the same headers as the server", () => {
+    const v = JSON.parse(fs.readFileSync("vercel.json", "utf8")) as { routes: { src?: string; headers?: Record<string, string> }[] };
+    const w = v.routes.find((r) => r.src === "/wallet")!;
+    expect(w.headers!["cross-origin-embedder-policy"]).toBe("require-corp");
+    expect(w.headers!["cross-origin-opener-policy"]).toBe("same-origin");
+    // Vercel can't pass WebSockets on, so there the wallet dials the backend's own address.
+    expect(w.headers!["content-security-policy"]).toBe(walletCsp("wss://kofa-api-production.up.railway.app"));
+    expect(v.routes.some((r) => r.src?.includes("wallet") && (r as { dest?: string }).dest === "/index.html")).toBe(true);
   });
   it("gives a shared event link its own title and picture, safely", async () => {
     const s = setup(), { event } = s.makeEvent({ title: `Jazz "$&" <script>alert(1)</script>`, venue: "Freedom Park" });

@@ -28,7 +28,7 @@ export const RIGHTS = {
   // Payouts to organizers: send a payment and check on it, nothing else. Kept apart so the server's everyday key still can't send.
   payout: ['write("payments")', 'read("payments")'],
   // The demo wallet has to pay, so its token can.
-  guest: ['write("payments")', 'read("channels")', 'read("peers")', 'write("peers")'],
+  guest: ['write("payments")', 'read("channels")', 'read("peers")', 'write("peers")', 'read("node")'],
 };
 const ALL = ["invoices", "payments", "channels", "peers", "node", "graph"].flatMap((r) => [`read("${r}")`, `write("${r}")`]);
 

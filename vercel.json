@@ -16,20 +16,61 @@
       "continue": true
     },
     {
+      "src": "/wallet",
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://testnet.ckbapp.dev wss://kofa-api-production.up.railway.app; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        "cross-origin-opener-policy": "same-origin",
+        "cross-origin-embedder-policy": "require-corp"
+      },
+      "continue": true
+    },
+    {
       "src": "/api/(.*)",
       "transforms": [
-        { "type": "request.headers", "op": "set", "target": { "key": "x-kofa-proxy" }, "args": "$PROXY_KEY", "env": ["PROXY_KEY"] }
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": {
+            "key": "x-kofa-proxy"
+          },
+          "args": "$PROXY_KEY",
+          "env": [
+            "PROXY_KEY"
+          ]
+        }
       ],
       "dest": "https://kofa-api-production.up.railway.app/api/$1"
     },
     {
       "src": "/(e/[^/.]+)?",
-      "has": [{ "type": "header", "key": "user-agent", "value": "(?i).*(bot|facebookexternalhit|whatsapp|telegram|slack|discord|linkedin|skype|embedly|preview).*" }],
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(bot|facebookexternalhit|whatsapp|telegram|slack|discord|linkedin|skype|embedly|preview).*"
+        }
+      ],
       "dest": "https://kofa-api-production.up.railway.app/$1"
     },
-    { "src": "/assets/(.*)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "continue": true },
-    { "src": "/(tickets|gate|new|how|record|(e|pay|t|manage|claim)/[^/]+)", "dest": "/index.html" },
-    { "handle": "filesystem" },
-    { "src": "/(.*)", "status": 404, "dest": "/404.html" }
+    {
+      "src": "/assets/(.*)",
+      "headers": {
+        "cache-control": "public, max-age=31536000, immutable",
+        "cross-origin-resource-policy": "same-origin"
+      },
+      "continue": true
+    },
+    {
+      "src": "/(tickets|gate|new|how|record|wallet|(e|pay|t|manage|claim)/[^/]+)",
+      "dest": "/index.html"
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(.*)",
+      "status": 404,
+      "dest": "/404.html"
+    }
   ]
 }

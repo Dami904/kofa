@@ -5,6 +5,10 @@
 - **Payouts to a plain CKB address.** Organizers withdraw to a Fiber wallet only.
 
 ## Built, with limits
+- **The browser wallet pays in CKB only**, not RUSD yet. It needs a modern browser with cross-origin isolation (current Chrome, Edge, Firefox, Safari). The first start downloads about 7 MB. It is tested in desktop Chromium, including phone and tablet screen sizes, but not yet on a real phone's browser.
+- **The hub is the test wallet's node.** Guests' channels and the test wallet share one node, one container. If it is down, browser wallets can't pay (their money is safe; nothing moves without them). Funding needs the guest's own on-chain CKB: the page shows the address and the testnet faucet. No "connect JoyID/MetaMask to fund" yet.
+- **The browser wallet's payment problems are logged only in that browser's console**, not on the server. The order page still asks the organizer's node, so a ticket is never lost to this.
+- **The browser wallet trusts one public CKB node** (testnet.ckbapp.dev) for its on-chain balance; Fiber in the browser uses the same one.
 - **Alerts reach a chat only if `ALERT_WEBHOOK_URL` is set** (Discord or Slack), and only while the server runs. If the whole server is down, the scheduled GitHub check (every 30 minutes) fails and GitHub emails the repo owner (GitHub pauses scheduled checks after 60 days without commits). Only "node down" gets a follow-up when it's fixed; money alerts just stop. A restart repeats open alerts once. Events that ended more than 15 days ago are not watched.
 - **The offline gate trusts its own list.** It can let a ticket in twice if two gates are offline at once, or if the guest hands the ticket back from their phone while the gate is offline. Both show up when the gate is back online, and only for check-ins made offline. A gate keeps its list for 12 hours and the server takes offline check-ins up to 6 hours old.
 - **The offline list shows a gate how many tickets exist** and which were used, as fingerprints. Nothing about guests or money.
