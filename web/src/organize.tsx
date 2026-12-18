@@ -5,14 +5,16 @@ import { modeWords } from "./buy.tsx";
 import { LocalEarnings } from "./money.tsx";
 import { newKey, outcome } from "./wallet.ts";
 
-import { Copy, Link, Loading, Notice, PageHead, Problem, Qr } from "./ui.tsx";
+import { EventCard } from "./home.tsx";
+import { COVERS, COVER_NAMES, coverFor } from "../../shared/covers.ts";
+import { Copy, Link, Loading, Notice, PageHead, Pic, Problem, Qr } from "./ui.tsx";
 
 const DAY = 86_400_000;
 const local = (t: number) => { const d = new Date(t - new Date(t).getTimezoneOffset() * 60_000); return d.toISOString().slice(0, 16); };
 const tomorrowAt = (h: number) => { const d = new Date(Date.now() + DAY); d.setHours(h, 0, 0, 0); return d.getTime(); };
 
 export function NewEventPage() {
-  const [f, setF] = useState({ title: "", organizer: "", venue: "", description: "", startsAt: local(tomorrowAt(18)), endsAt: local(tomorrowAt(22)), priceCkb: "5", capacity: "50", perDevice: "2", mode: "door" as "door" | "now", listed: true, inviteOnly: false, deposit: "", nodeUrl: "", nodeToken: "", asset: "CKB" as Asset, draw: false, drawAt: local(tomorrowAt(12)) });
+  const [f, setF] = useState({ title: "", organizer: "", venue: "", description: "", startsAt: local(tomorrowAt(18)), endsAt: local(tomorrowAt(22)), priceCkb: "5", capacity: "50", perDevice: "2", mode: "door" as "door" | "now", cover: ((q) => ((COVERS as readonly string[]).includes(q ?? "") ? q! : ""))(new URLSearchParams(location.search).get("cover")), listed: true, inviteOnly: false, deposit: "", nodeUrl: "", nodeToken: "", asset: "CKB" as Asset, draw: false, drawAt: local(tomorrowAt(12)) });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   // Made once per visit to this form: pressing Create again after a lost answer finds the same event.
@@ -26,7 +28,7 @@ export function NewEventPage() {
     if (!(end > start)) return setProblem("The event must end after it starts.");
     setBusy(true);
     try {
-      const r = await api<{ event: EventView; adminKey: string }>("/events", { body: { ...f, draw: undefined, drawAt: f.draw && f.mode === "door" ? new Date(f.drawAt).getTime() : undefined, adminKey, startsAt: start, endsAt: end, priceCkb: Number(f.priceCkb), capacity: Number(f.capacity), perDevice: Number(f.perDevice), deposit: undefined, nodeUrl: undefined, nodeToken: undefined, node: f.nodeUrl.trim() ? { url: f.nodeUrl.trim(), token: f.nodeToken.trim() } : undefined, depositCkb: f.mode === "door" && !f.draw ? Number(f.deposit || 0) : 0 } });
+      const r = await api<{ event: EventView; adminKey: string }>("/events", { body: { ...f, cover: f.cover || undefined, draw: undefined, drawAt: f.draw && f.mode === "door" ? new Date(f.drawAt).getTime() : undefined, adminKey, startsAt: start, endsAt: end, priceCkb: Number(f.priceCkb), capacity: Number(f.capacity), perDevice: Number(f.perDevice), deposit: undefined, nodeUrl: undefined, nodeToken: undefined, node: f.nodeUrl.trim() ? { url: f.nodeUrl.trim(), token: f.nodeToken.trim() } : undefined, depositCkb: f.mode === "door" && !f.draw ? Number(f.deposit || 0) : 0 } });
       saveEvent({ slug: r.event.slug, title: r.event.title, key: r.adminKey });
       go(`/manage/${r.event.slug}?new=1#${r.adminKey}`);
     } catch (err) {
@@ -47,6 +49,15 @@ export function NewEventPage() {
           <label>Where<input required minLength={2} maxLength={120} value={f.venue} onChange={set("venue")} placeholder="Venue and city" /></label>
           <div className="two"><label>Starts<input type="datetime-local" required value={f.startsAt} onChange={set("startsAt")} /></label><label>Ends<input type="datetime-local" required value={f.endsAt} onChange={set("endsAt")} /></label></div>
           <label><span>About <span className="opt">(optional)</span></span><textarea maxLength={1200} rows={3} value={f.description} onChange={set("description")} /></label>
+        </fieldset>
+        <fieldset className="covers"><legend>Picture</legend>
+          <p className="muted">Shown on your event's page and in the list. Leave it on Match my event to let Kofa pick one that fits.</p>
+          <div className="cover-pick" role="radiogroup" aria-label="Picture">
+            <label className={f.cover === "" ? "on" : ""}><input type="radio" name="cover" checked={f.cover === ""} onChange={() => setF({ ...f, cover: "" })} /><span className="auto">Match my event</span></label>
+            {COVERS.map((c) => <label key={c} className={f.cover === c ? "on" : ""}><input type="radio" name="cover" checked={f.cover === c} onChange={() => setF({ ...f, cover: c })} /><Pic cover={c} /><span>{COVER_NAMES[c]}</span></label>)}
+          </div>
+          <p className="preview-label">How it will look</p>
+          <EventCard preview e={{ slug: "preview", title: f.title.trim() || "Your event name", description: "", venue: f.venue.trim() || "Where it happens", organizer: f.organizer, startsAt: Number.isFinite(start) ? start : Date.now(), endsAt: Number.isFinite(end) ? end : Date.now(), priceCkb: Number(f.priceCkb) || 0, capacity: Number(f.capacity) || 0, left: Number(f.capacity) || 0, perDevice: 1, mode: f.mode, status: "live", listed: true, asset: f.asset, cover: coverFor({ cover: f.cover, title: f.title, slug: "preview" }) }} />
         </fieldset>
         <fieldset><legend>Tickets</legend>
           <div className="three">

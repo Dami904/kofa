@@ -65,7 +65,9 @@ for (;;) {
   if (problem === null) break;
   if (problem) {
     log.error("wrong_token", `ORGANIZER_TOKEN is not safe to use: ${problem}. Run \`pnpm live:tokens\` and make the node require tokens.`);
-    process.exit(1);
+    process.exitCode = 1;
+    await new Promise((r) => setTimeout(r, 100)); // let open connections close: exiting mid-close crashes Node on Windows
+    process.exit();
   }
   await new Promise((r) => setTimeout(r, 5000));
 }

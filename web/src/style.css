@@ -522,3 +522,63 @@ input:focus, textarea:focus { border-color: var(--indigo); outline: none; }
 .localmoney p { margin: 6px 0 0; }
 .ownnode label { display: block; margin-top: 10px; }
 .ownnode input { width: 100%; }
+
+/* Event pictures: our own files in /img. */
+.event-top { position: relative; isolation: isolate; overflow: hidden; min-height: 176px; }
+.event-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.event-top::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(20,21,58,.5), rgba(20,21,58,.08) 45%, rgba(20,21,58,.55)); }
+.event-top .when { background: var(--paper); color: var(--ink); border-radius: 14px; padding: 8px 14px 6px; box-shadow: 0 4px 14px rgba(20,21,58,.25); }
+.event-card.preview { cursor: default; pointer-events: none; max-width: 380px; }
+.event-card.preview:hover { transform: none; border-color: transparent; }
+.preview-label { margin: 18px 0 8px; font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+
+.pagehead.has-pic { position: relative; isolation: isolate; overflow: hidden; }
+.pagehead-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.pagehead.has-pic::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--indigo) 94%, transparent), color-mix(in srgb, var(--indigo) 62%, transparent) 60%, color-mix(in srgb, var(--indigo) 40%, transparent)); }
+@media (max-width: 700px) { .pagehead.has-pic::after { background: color-mix(in srgb, var(--indigo) 84%, transparent); } }
+
+/* "Any kind of event" tiles. */
+.kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px; }
+.kind { position: relative; isolation: isolate; display: flex; align-items: flex-end; min-height: 230px; border-radius: var(--r-lg); overflow: hidden; color: #fff; text-decoration: none; box-shadow: var(--shadow); }
+.kind .pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; transition: transform .4s; }
+.kind::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(20,21,58,0) 30%, rgba(20,21,58,.88)); }
+.kind:hover .pic { transform: scale(1.05); }
+.kind:hover { color: #fff; }
+.kind span { display: grid; gap: 4px; padding: 20px; }
+.kind b { font-size: 21px; line-height: 1.2; font-variation-settings: "wdth" 115; }
+.kind small { font-size: 15px; color: #e4e7ff; line-height: 1.4; }
+@media (max-width: 900px) { .kinds { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) { .kinds { grid-template-columns: 1fr; } .kind { min-height: 190px; } }
+@media (prefers-reduced-motion: reduce) { .kind .pic { transition: none; } .kind:hover .pic { transform: none; } }
+
+/* Live totals strip under the top of the home page. */
+.livebar { background: var(--paper); border-bottom: 1px solid var(--line); }
+.livebar-in { display: flex; align-items: center; gap: 12px 28px; flex-wrap: wrap; padding-top: 16px; padding-bottom: 16px; }
+.livebar-tag { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.livebar-tag i { width: 9px; height: 9px; border-radius: 50%; background: #1f9d55; box-shadow: 0 0 0 4px rgba(31,157,85,.2); }
+.livebar dl { display: flex; gap: 10px 32px; flex-wrap: wrap; margin: 0; flex: 1; }
+.livebar dl div { display: grid; }
+.livebar dt { font-size: 13px; color: var(--muted); }
+.livebar dd { margin: 0; font-size: 22px; font-weight: 800; font-variation-settings: "wdth" 115; line-height: 1.2; }
+.livebar a { font-weight: 700; font-size: 15px; }
+@media (max-width: 600px) { .livebar dl { gap: 10px 22px; } .livebar dd { font-size: 19px; } }
+
+/* Picture choice on the create form. */
+.cover-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.cover-pick label { position: relative; display: grid; align-content: end; min-height: 92px; border-radius: 14px; overflow: hidden; cursor: pointer; border: 3px solid transparent; isolation: isolate; color: #fff; font-size: 13px; font-weight: 700; }
+.cover-pick label input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.cover-pick .pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.cover-pick label::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(20,21,58,0) 35%, rgba(20,21,58,.85)); }
+.cover-pick label span { padding: 8px 10px; line-height: 1.2; }
+.cover-pick label.on { border-color: var(--lock); box-shadow: 0 0 0 2px var(--indigo); }
+.cover-pick label:focus-within { outline: 3px solid var(--indigo); outline-offset: 2px; }
+.cover-pick .auto { align-self: center; text-align: center; color: var(--ink); }
+.cover-pick label:has(.auto) { background: var(--paper); border: 2px dashed var(--line); }
+.cover-pick label:has(.auto)::after { display: none; }
+.cover-pick label:has(.auto).on { border: 3px solid var(--lock); }
+.cover-pick label:has(.auto) { align-content: center; }
+.cover-pick label:has(.auto) .auto { padding: 8px; }
+.kind::after { background: linear-gradient(180deg, rgba(20,21,58,0) 20%, rgba(20,21,58,.9)); }
+.cards3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+.cards3 .card h2 { margin: 0 0 8px; font-size: 24px; }
+@media (max-width: 800px) { .cards3 { grid-template-columns: 1fr; } }

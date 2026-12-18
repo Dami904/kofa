@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { api, ckb, day, plural, time, usePoll, type EventView } from "./lib.ts";
-import { Door, Link, Loading, Notice, Qr, Trim } from "./ui.tsx";
+import { api, ckb, day, plural, shannons, time, usePoll, type EventView, type RecordView } from "./lib.ts";
+import { COVERS, COVER_NAMES, coverFor, type Cover } from "../../shared/covers.ts";
+import { Door, Link, Loading, Notice, Pic, Qr, Trim } from "./ui.tsx";
 
 type Scene = "locked" | "in" | "back";
 const PRICE = 5;
@@ -51,14 +52,15 @@ function GateMini() {
   return <button className={`mini gatebox ${rows[i][0]}`} onClick={() => set((i + 1) % rows.length)} aria-label="Show the next scan result"><b>{rows[i][1]}</b><span>{rows[i][2]}</span><small>Tap to scan the next guest</small></button>;
 }
 
-export function EventCard({ e }: { e: EventView }) {
+export function EventCard({ e, preview }: { e: EventView; preview?: boolean }) {
   const d = new Date(e.startsAt);
+  const Wrap = preview ? ("div" as const) : Link;
   return (
-    <Link href={`/e/${e.slug}`} className="event-card">
-      <span className="event-top"><span className="when"><b>{d.getDate()}</b>{d.toLocaleDateString(undefined, { month: "short" })}</span><span className={`tag m-${e.mode}`}>{e.mode === "door" ? "Pay at the door" : "Pay now"}</span></span>
+    <Wrap {...(preview ? {} : { href: `/e/${e.slug}` })} className={preview ? "event-card preview" : "event-card"}>
+      <span className="event-top"><Pic cover={coverFor(e)} className="event-pic" /><span className="when"><b>{d.getDate()}</b>{d.toLocaleDateString(undefined, { month: "short" })}</span><span className={`tag m-${e.mode}`}>{e.mode === "door" ? "Pay at the door" : "Pay now"}</span></span>
       <span className="event-body"><strong>{e.title}</strong><span>{e.venue}</span><span>{day(e.startsAt)}, {time(e.startsAt)}</span></span>
       <span className="event-foot"><b>{ckb(e.priceCkb, e.asset)}</b><span>{e.left ? `${e.left} left` : "Sold out"}</span></span>
-    </Link>
+    </Wrap>
   );
 }
 
@@ -80,6 +82,37 @@ const PATH: [string, string, string][] = [
   ["2", "Show it at the door", "Your phone shows a code that changes every 30 seconds. Gate staff scan it."],
   ["3", "The money moves", "The scan releases your payment to the organizer. No show, no payment: it comes back."],
 ];
+
+const KINDS: Record<Cover, string> = {
+  concert: "Guests commit early, and nobody risks a fake show.",
+  party: "A guest list that doesn't depend on screenshots.",
+  talk: "Meetups and conferences with real RSVPs.",
+  workshop: "Classes where seats are paid for only when people turn up.",
+  comedy: "Fuller rooms, and no refund queue if it's called off.",
+  festival: "Market days and food nights, sold ahead.",
+};
+
+/** Totals for every public event, live. Shows nothing if they can't be read. */
+function Live() {
+  const { data } = usePoll(() => api<RecordView>("/record"), 30_000, []);
+  if (!data) return null;
+  const t = data.totals;
+  return (
+    <section className="livebar" aria-label="Live totals">
+      <div className="wrap livebar-in">
+        <p className="livebar-tag"><i aria-hidden="true" />Live on testnet</p>
+        <dl>
+          <div><dt>Tickets sold</dt><dd>{t.sold}</dd></div>
+          <div><dt>Let in</dt><dd>{t.letIn}</dd></div>
+          <div><dt>Locked now</dt><dd>{shannons(t.locked)}</dd></div>
+          <div><dt>Paid to organizers</dt><dd>{shannons(t.paid)}</dd></div>
+          <div><dt>Returned to guests</dt><dd>{shannons(t.returned)}</dd></div>
+        </dl>
+        <Link href="/record">See the record</Link>
+      </div>
+    </section>
+  );
+}
 
 const QUESTIONS: [string, string][] = [
   ["Can the organizer take my money early?", "Not with pay at the door. Your payment can only be collected when your ticket is scanned at the gate."],
@@ -105,10 +138,24 @@ export function Home() {
         </div>
       </section>
       <Trim />
+      <Live />
 
       <section className="wrap band" id="events">
         <div className="split"><div><p className="eyebrow">Events</p><h2>On sale now</h2></div><Link className="btn line small" href="/new">Add your event</Link></div>
         <Events />
+      </section>
+
+      <section className="wrap band">
+        <p className="eyebrow">Any kind of event</p>
+        <h2>From a campus hall to a concert stage</h2>
+        <div className="kinds">
+          {COVERS.map((c) => (
+            <Link key={c} href={`/new?cover=${c}`} className="kind">
+              <Pic cover={c} />
+              <span><b>{COVER_NAMES[c]}</b><small>{KINDS[c]}</small></span>
+            </Link>
+          ))}
+        </div>
       </section>
 
       <section className="soft band">

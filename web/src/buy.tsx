@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError, ckb, day, deviceId, errorText, go, usePoll, useNow, wallet, when, type EventView, type OrderView } from "./lib.ts";
 import { orderKeys, outcome } from "./wallet.ts";
 import { seatsText } from "./home.tsx";
+import { coverFor } from "../../shared/covers.ts";
 import { Copy, Link, Loading, Notice, PageHead, Problem, Qr, Share } from "./ui.tsx";
 import { checkDraw } from "../../shared/draw.ts";
 import { LocalPrice } from "./money.tsx";
@@ -52,7 +53,7 @@ export function EventPage({ slug }: { slug: string }) {
     : [["You buy", `${ckb(e.priceCkb, e.asset)} goes to the organizer when your ticket is made.`], ["You walk in", "The gate scans your phone."], ["Plans change", "If the event is cancelled, the organizer must refund you themself."]];
   return (
     <main>
-      <PageHead eyebrow={e.organizer} title={e.title} lead={`${when(e)} · ${e.venue}`}>
+      <PageHead cover={coverFor(e)} eyebrow={e.organizer} title={e.title} lead={`${when(e)} · ${e.venue}`}>
         <p className="tag-row"><span className={`tag m-${e.mode}`}>{m.name}</span>{e.status === "cancelled" && <span className="tag bad">Cancelled</span>}</p>
       </PageHead>
       <div className="wrap page event">

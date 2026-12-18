@@ -8,6 +8,7 @@ import { drawCommit, entryOf, pickWinners, type DrawProof, type Block } from "..
 import { packKey, type GatePack } from "../shared/offline.ts";
 import { log } from "./log.ts";
 import { GENESIS, pqSign, receiptKeys, signReceipt, type Receipt, type ReceiptKind, type ReceiptKeys } from "../shared/receipt.ts";
+import type { Cover } from "../shared/covers.ts";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 export const PAY_WINDOW_MS = 10 * MIN;
@@ -75,7 +76,7 @@ export function receiptKind(from: OrderStatus[], to: OrderStatus, hadTicket: () 
 }
 export const hashKey = (k: string) => crypto.createHash("sha256").update(k).digest("hex");
 
-export interface NewEvent { adminKey?: string; title: string; description: string; venue: string; organizer: string; startsAt: number; endsAt: number; price: number; capacity: number; perDevice: number; mode: PayMode; listed?: boolean; asset?: Asset; drawAt?: number; inviteOnly?: boolean; deposit?: number; node?: { url: string; token: string } }
+export interface NewEvent { adminKey?: string; title: string; description: string; venue: string; organizer: string; startsAt: number; endsAt: number; price: number; capacity: number; perDevice: number; mode: PayMode; listed?: boolean; asset?: Asset; drawAt?: number; inviteOnly?: boolean; deposit?: number; cover?: Cover; node?: { url: string; token: string } }
 export interface RecordRow { slug: string; title: string; asset: Asset; mode: PayMode; status: EventRow["status"]; startsAt: number; sold: number; letIn: number; locked: number; pending: number; paid: number; returned: number; lost: number; refundsOwed: number }
 export interface ScanResult { result: "ok" | "used" | "invalid"; message: string; usedAt?: number; payment?: "paid" | "collecting"; replay?: boolean }
 
@@ -191,7 +192,7 @@ export class Kofa {
       starts_at: e.startsAt, ends_at: e.endsAt, price: e.price, capacity: e.capacity, per_device: e.perDevice, mode: e.mode, status: "live", admin_hash: hashKey(adminKey), created_at: now, listed: e.listed === false ? 0 : 1,
       asset: e.asset ?? "CKB",
       draw_at: e.drawAt ?? null, draw_seed: e.drawAt ? crypto.randomBytes(32).toString("hex") : null, draw_block: null, draw_entries: null, drawn_at: null,
-      invite_only: e.inviteOnly ? 1 : 0, deposit: e.deposit ?? 0,
+      invite_only: e.inviteOnly ? 1 : 0, deposit: e.deposit ?? 0, cover: e.cover ?? null,
       node_url: nodeUrl || null, node_token: e.node && nodeUrl ? sealToken(e.node.token, this.ownNodeKey!) : null,
     };
     const cols = Object.keys(row);

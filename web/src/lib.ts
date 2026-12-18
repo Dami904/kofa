@@ -3,9 +3,10 @@ import { toHex } from "../../shared/ticket.ts";
 import type { Asset } from "../../shared/asset.ts";
 export type { Asset };
 import type { DrawProof } from "../../shared/draw.ts";
+import type { Cover } from "../../shared/covers.ts";
 import { Wallet } from "./wallet.ts";
 
-export interface EventView { slug: string; title: string; description: string; venue: string; organizer: string; startsAt: number; endsAt: number; priceCkb: number; capacity: number; left: number; perDevice: number; mode: "door" | "now"; status: "live" | "cancelled"; listed: boolean; asset?: Asset; drawAt?: number | null; draw?: { commit: string } | DrawProof; inviteOnly?: boolean; depositCkb?: number; ownNode?: boolean }
+export interface EventView { slug: string; title: string; description: string; venue: string; organizer: string; startsAt: number; endsAt: number; priceCkb: number; capacity: number; left: number; perDevice: number; mode: "door" | "now"; status: "live" | "cancelled"; listed: boolean; asset?: Asset; drawAt?: number | null; draw?: { commit: string } | DrawProof; inviteOnly?: boolean; depositCkb?: number; ownNode?: boolean; cover?: Cover }
 export type Payment = "creating" | "waiting" | "ticketed" | "collecting" | "releasing" | "paid" | "released" | "expired" | "lost";
 export interface OrderView { id: string; status: Payment; amountCkb: number; invoice: string | null; deposit?: { amountCkb: number; status: Payment; invoice: string | null } | null; payBy: number; ticketId: string | null; demoWallet: boolean; event: EventView; now: number }
 export interface TicketView { id: string; check: string; status: "valid" | "used" | "returned" | "refund_owed" | "ended" | "given_back" | "entry" | "not_picked"; usedAt: number | null; payment: Payment; amountCkb: number; event: EventView; now: number }

@@ -68,7 +68,12 @@
       "continue": true
     },
     {
-      "src": "/(tickets|gate|new|how|record|proof|wallet|fund|(e|pay|t|manage|claim)/[^/]+)",
+      "src": "/img/(.*)",
+      "headers": { "cache-control": "public, max-age=604800" },
+      "continue": true
+    },
+    {
+      "src": "/(tickets|gate|new|how|record|proof|pricing|wallet|fund|(e|pay|t|manage|claim)/[^/]+)",
       "dest": "/index.html"
     },
     {

@@ -9,6 +9,7 @@ import { HUB_MIN_CKB, HUB_MIN_RUSD, hubAddress, peerIdOf, type HopHint } from ".
 import { log } from "./log.ts";
 import { Prices } from "./price.ts";
 import { ticketCheck } from "../shared/ticket.ts";
+import { COVERS, coverFor } from "../shared/covers.ts";
 
 const CKB = 100_000_000;
 const Key = z.string().regex(/^[\w-]{32,128}$/).optional();
@@ -31,6 +32,7 @@ const NewEvent = z.object({
   inviteOnly: z.boolean().default(false),
   /** Part of the price the organizer gets at once (pay at the door only), in whole coins. 0 = none. */
   depositCkb: z.number().min(0).max(100_000).default(0),
+  cover: z.enum(COVERS).optional(),
   /** The organizer's own Fiber node and a limited token for it (see `pnpm token:own-node`). */
   node: z.object({ url: z.string().max(300), token: z.string().min(10).max(4000) }).optional(),
 });
@@ -87,7 +89,7 @@ export function buildApi(app: Kofa, opts: { demo?: DemoWallet | null; trustProxy
   const view = (e: EventRow) => ({
     slug: e.slug, title: e.title, description: e.description, venue: e.venue, organizer: e.organizer, startsAt: e.starts_at, endsAt: e.ends_at,
     priceCkb: e.price / CKB, capacity: e.capacity, left: Math.max(0, e.capacity - app.seatsTaken(e.id)), perDevice: e.per_device, mode: e.mode, status: e.status, listed: e.listed === 1, asset: e.asset,
-    drawAt: e.draw_at, ...(e.draw_at ? { draw: app.drawInfo(e.id) } : {}), inviteOnly: e.invite_only === 1, depositCkb: e.deposit / CKB, ownNode: Boolean(e.node_url),
+    drawAt: e.draw_at, ...(e.draw_at ? { draw: app.drawInfo(e.id) } : {}), inviteOnly: e.invite_only === 1, depositCkb: e.deposit / CKB, ownNode: Boolean(e.node_url), cover: coverFor(e),
   });
   const orderView = (orderId: string) => {
     const o = app.order(orderId);

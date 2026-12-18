@@ -24,7 +24,7 @@ const FUND_HEADERS = { ...HEADERS, "content-security-policy": FUND_CSP };
 const WALLET_HEADERS = { ...HEADERS, "content-security-policy": walletCsp(), "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" };
 
 const escape = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const PAGES = new Set(["", "e", "pay", "t", "tickets", "gate", "new", "manage", "how", "record", "claim", "wallet", "fund", "proof"]);
+const PAGES = new Set(["", "e", "pay", "t", "tickets", "gate", "new", "manage", "how", "record", "claim", "wallet", "fund", "proof", "pricing"]);
 
 /** What a chat app or a search engine sees. They don't run our scripts, so this has to be in the page itself. */
 function describePage(app: Kofa, at: string) {
@@ -55,6 +55,8 @@ export function buildSite(api: Hono, dist: string, opts: { app?: Kofa; trustProx
   site.all("/api/*", (c) => api.fetch(c.req.raw, c.env));
   site.use("/assets/*", serveStatic({ root: dist, onFound: (_, c) => void c.header("cache-control", "public, max-age=31536000, immutable") }));
   site.get("/assets/*", (c) => c.text("Not found", 404));
+  // Event pictures: the same few files, changed only when we choose new ones.
+  site.use("/img/*", serveStatic({ root: dist, onFound: (_, c) => void c.header("cache-control", "public, max-age=604800") }));
   // "/" skips this on purpose: the page itself must never be cached, or an update would not reach people.
   site.use("*", serveStatic({ root: dist, rewriteRequestPath: (p) => (p === "/" ? "/nothing-here" : p) }));
   const index = path.join(dist, "index.html");

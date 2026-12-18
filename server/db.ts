@@ -16,6 +16,8 @@ export interface EventRow {
   invite_only: number;
   /** Part of the price the organizer gets when the ticket is bought (pay at the door only). 0 = none. */
   deposit: number;
+  /** Which picture the event wears (see shared/covers.ts); null = pick one from the title. */
+  cover: string | null;
   /** The organizer's own Fiber node, when ticket money goes there instead of Kofa's. Its token is kept sealed. */
   node_url: string | null;
   node_token: string | null;
@@ -96,6 +98,7 @@ export function openDb(file: string): Db {
       db.exec("alter table events add column draw_at integer; alter table events add column draw_seed text; alter table events add column draw_block text; alter table events add column draw_entries text; alter table events add column drawn_at integer;");
     if (!db.prepare("select 1 from pragma_table_info('events') where name = 'invite_only'").get()) db.exec("alter table events add column invite_only integer not null default 0");
     if (!db.prepare("select 1 from pragma_table_info('events') where name = 'deposit'").get()) db.exec("alter table events add column deposit integer not null default 0 check (deposit >= 0)");
+    if (!db.prepare("select 1 from pragma_table_info('events') where name = 'cover'").get()) db.exec("alter table events add column cover text");
     if (!db.prepare("select 1 from pragma_table_info('receipts') where name = 'pq'").get()) db.exec("alter table receipts add column pq text");
     if (!db.prepare("select 1 from pragma_table_info('events') where name = 'node_url'").get()) db.exec("alter table events add column node_url text; alter table events add column node_token text");
     if (!db.prepare("select 1 from pragma_table_info('orders') where name = 'part'").get()) db.exec("alter table orders add column part text check (part in ('deposit')); alter table orders add column pair text");

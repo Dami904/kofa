@@ -1,6 +1,7 @@
 import QRCode from "qrcode";
 import { useMemo, useState, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { go } from "./lib.ts";
+import type { Cover } from "../../shared/covers.ts";
 
 export function Link({ href = "/", ...p }: AnchorHTMLAttributes<HTMLAnchorElement>) {
   return <a href={href} {...p} onClick={(e) => {
@@ -53,7 +54,7 @@ export function Footer() {
           </div>
           <nav aria-label="Footer" className="foot-cols">
             <div><h2>Guests</h2><Link href="/#events">Find an event</Link><Link href="/tickets">My tickets</Link><Link href="/how">How it works</Link></div>
-            <div><h2>Organizers</h2><Link href="/new">Sell tickets</Link><Link href="/record">Where the money is</Link></div>
+            <div><h2>Organizers</h2><Link href="/new">Sell tickets</Link><Link href="/record">Where the money is</Link><Link href="/pricing">Pricing</Link></div>
             <div><h2>Built on</h2>{OUT.map(([words, href]) => <a key={href} href={href} target="_blank" rel="noreferrer">{words}</a>)}</div>
           </nav>
         </div>
@@ -64,8 +65,13 @@ export function Footer() {
   );
 }
 /** The title band at the top of an inner page. */
-export const PageHead = ({ eyebrow, title, lead, children }: { eyebrow: string; title: ReactNode; lead?: ReactNode; children?: ReactNode }) => (
-  <header className="pagehead">
+/** An event picture. They are our own files, so nothing is fetched from anywhere else. */
+export const Pic = ({ cover, className = "pic" }: { cover: Cover; className?: string }) => (
+  <img className={className} src={`/img/${cover}.jpg`} alt="" width={1000} height={667} loading="lazy" decoding="async" />
+);
+export const PageHead = ({ eyebrow, title, lead, children, cover }: { eyebrow: string; title: ReactNode; lead?: ReactNode; children?: ReactNode; cover?: Cover }) => (
+  <header className={cover ? "pagehead has-pic" : "pagehead"}>
+    {cover && <Pic cover={cover} className="pagehead-pic" />}
     <div className="wrap pagehead-in">
       <div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1>{lead && <p className="lead">{lead}</p>}</div>
       {children}

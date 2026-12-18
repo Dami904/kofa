@@ -8,6 +8,7 @@ import { Home } from "./home.tsx";
 import { HowPage } from "./how.tsx";
 import { ManagePage, NewEventPage } from "./organize.tsx";
 import { RecordPage } from "./record.tsx";
+import { PricingPage } from "./pricing.tsx";
 import { ClaimPage, TicketPage, TicketsPage } from "./ticket.tsx";
 import { Footer, Header, Problem } from "./ui.tsx";
 // The wallet page, and the Fiber engine behind it, load only when someone opens it.
@@ -27,6 +28,7 @@ function page(path: string): [ReactElement, string, boolean?] {
   if (a === "new") return [<NewEventPage />, "Sell tickets"];
   if (a === "manage" && b) return [<ManagePage key={b} slug={b} />, "Dashboard"];
   if (a === "record") return [<RecordPage />, "Where the money is"];
+  if (a === "pricing") return [<PricingPage />, "Pricing"];
   if (a === "proof") return [<Suspense fallback={<main className="wrap page"><p className="loading" role="status">Loading…</p></main>}><ProofPage /></Suspense>, "Public proof"];
   if (a === "how") return [<HowPage />, "How it works"];
   if (a === "wallet") return [<Suspense fallback={<main className="wrap page"><p className="loading" role="status">Loading the wallet…</p></main>}><WalletPage /></Suspense>, "Your wallet"];

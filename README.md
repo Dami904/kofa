@@ -125,7 +125,7 @@ The tests use a fake Fiber node that can go offline or lose answers. To run the 
 1. Unpack the [Fiber v0.10.1](https://github.com/nervosnetwork/fiber/releases/tag/v0.10.1) Windows release into `fiber/bin`, so `fiber/bin/fnn.exe` and `fiber/bin/config` exist. On another system, set `FIBER_BIN` to your `fnn` ([settings](docs/HOSTING.md#settings)).
 2. Run `pnpm live:tokens`, then `pnpm live:node:organizer` and `pnpm live:node:guest` in two terminals.
 3. Send test CKB from [the faucet](https://faucet.nervos.org) to the addresses `pnpm live:addresses` prints: at least 599 to the guest and 200 to the organizer. Then run `pnpm live:channel` and leave it until it says `channel_ready`, a few minutes.
-4. `pnpm build`, `pnpm server`, and open http://127.0.0.1:8787. `pnpm live:e2e` repeats the proof above, ending with a real withdrawal. `pnpm live:payout` measures how payouts behave (testnet, local nodes only).
+4. `pnpm build`, `pnpm server`, and open http://127.0.0.1:8787. Without a running node, the server waits and logs `token_check` every 5 seconds rather than start with no way to take payments. To just try it, use the [live site](https://kofa-tickets.vercel.app). `pnpm live:e2e` repeats the proof above, ending with a real withdrawal. `pnpm live:payout` measures how payouts behave (testnet, local nodes only).
 
 Putting it online, and every setting: [hosting](docs/HOSTING.md).
 
@@ -179,3 +179,5 @@ More: [limitations](docs/LIMITATIONS.md) · [threat model](docs/THREAT_MODEL.md)
 ## Credits
 
 Built with [Fiber](https://github.com/nervosnetwork/fiber), [Hono](https://hono.dev), [React](https://react.dev), [Vite](https://vite.dev), [Zod](https://zod.dev), the [noble](https://paulmillr.com/noble/) cryptography libraries, [Biscuit](https://www.biscuitsec.org), [jsQR](https://github.com/cozmo/jsQR), [qrcode](https://github.com/soldair/node-qrcode) and the [Archivo](https://fonts.google.com/specimen/Archivo) typeface. An AI coding agent (Claude Code) wrote much of the code and documentation.
+
+Event pictures in `web/public/img` are free-licence photos from [Unsplash](https://unsplash.com/license).
