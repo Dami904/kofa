@@ -81,3 +81,9 @@ Tested with `@nervosnetwork/fiber-js@0.10.1` in Chromium, against our own v0.10.
 - What works: `build_router` with both hops named by channel outpoint (`[{hub, wallet↔hub outpoint}, {organizer, hub↔organizer outpoint}]`), then `send_payment_with_router` with the invoice. It doesn't need the channels on the map. The server gives the hub↔organizer outpoint in `/api/hub`.
 - Full run through the site: 500 CKB channel → 400 CKB to spend; a 7 CKB pay-at-the-door ticket locked and issued; gate scan with the wallet closed → organizer paid; spendable afterwards 392.993 (fee 0.007).
 - `shutdown_channel` with the wallet's own secp256k1 lock as `close_script`: the hub agreed at once; 492.99 CKB (balance plus reserve) reached the wallet's address within about a minute.
+
+### On the live site, measured 18 December
+
+- `build_router` needs both channels on the wallet's own network map ("Network Graph error: PathFind error: no path found" otherwise). The hub→organizer channels are public and on the testnet map, but a wallet a few minutes old hadn't received them from the hub yet. About 20 minutes after starting, the same payment worked.
+- So the wallet now retries `build_router` (it moves no money) for up to 30 seconds on that error, then sends once.
+- Live run: faucet 10,000 CKB → 500 CKB channel (400 to spend) → 6 CKB pay-at-the-door ticket locked and issued → gate scan with the wallet page closed → organizer paid → wallet reopened: 393.994 to spend, nothing locked (fee 0.006).

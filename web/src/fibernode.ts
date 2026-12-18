@@ -24,6 +24,8 @@ const CKB_RPC = "https://testnet.ckbapp.dev/";
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const unhex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (x) => parseInt(x, 16));
 const big = (h?: string | number | null) => (h === undefined || h === null ? 0 : Number(BigInt(h)) / SHANNONS);
+/** How long a new wallet waits for the network map: 8 tries, 4 seconds apart. */
+const ROUTE_TRIES = 8, ROUTE_WAIT_MS = 4000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const savedKeys = (): WalletKeys | null => {
@@ -150,8 +152,17 @@ export class BrowserWallet {
     const mine = hint ? (await this.fiber.listChannels({ pubkey: this.hub.pubkey })).channels.find((c) => c.state.state_name === "ChannelReady" && c.channel_outpoint) : undefined;
     const hops = routeHops(this.hub.pubkey, payee, mine?.channel_outpoint, hint?.channel_outpoint);
     if (!hops) return this.fiber.sendPayment({ invoice });
-    const { router_hops } = await this.fiber.buildRouter({ amount: inv.amount, hops_info: hops });
-    return this.fiber.sendPaymentWithRouter({ invoice, router: router_hops });
+    // A new wallet learns the network map from the hub for its first few minutes, and the route needs both channels
+    // on it. Working out a route moves no money, so it's safe to try again while the map fills in.
+    let router: unknown[] | null = null;
+    for (let tries = 1; !router; tries++) {
+      try { router = (await this.fiber.buildRouter({ amount: inv.amount, hops_info: hops })).router_hops; } catch (e) {
+        if (tries >= ROUTE_TRIES || !/no path found/i.test(String(e))) throw e;
+        console.warn("kofa_route_wait", { try: tries });
+        await sleep(ROUTE_WAIT_MS);
+      }
+    }
+    return this.fiber.sendPaymentWithRouter({ invoice, router }); // sent once, never inside the retry
   }
   async stop() { await this.fiber.stop(); }
 }

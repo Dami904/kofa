@@ -144,7 +144,7 @@ function PayRequest({ w, ready, spendable }: { w: BrowserWallet; ready: boolean;
       {o.event.asset !== "CKB" ? <p>This wallet pays in CKB only for now. Use another Fiber wallet for {o.event.asset}.</p> : <>
         <p>{o.event.mode === "door" ? "The money is locked, not sent. The organizer gets it only when you're scanned in." : "The organizer gets it right away."}</p>
         <button className="btn go wide" disabled={!ready || spendable < o.amountCkb || ["paying", "done", "unknown"].includes(state)} onClick={pay}>
-          {state === "paying" ? "Paying…" : state === "done" ? "Done. Taking you back…" : `Pay ${ckb(o.amountCkb)}`}
+          {state === "paying" ? "Paying… (up to a minute on a new wallet)" : state === "done" ? "Done. Taking you back…" : `Pay ${ckb(o.amountCkb)}`}
         </button>
         {!ready && <p className="fine">Open your channel below first.</p>}
         {ready && spendable < o.amountCkb && <p className="fine">Not enough in your channel.</p>}
