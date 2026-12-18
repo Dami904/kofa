@@ -1,8 +1,9 @@
+import { ASSETS } from "../shared/asset.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { Kofa, Refusal } from "./core.ts";
-import type { EventRow } from "./db.ts";
+import type { EventRow, PayoutRow } from "./db.ts";
 import type { DemoWallet } from "./demo.ts";
 import { log } from "./log.ts";
 import { ticketCheck } from "../shared/ticket.ts";
@@ -17,11 +18,14 @@ const NewEvent = z.object({
   organizer: z.string().trim().min(2, "Say who is organizing.").max(60),
   startsAt: z.number().int().positive(),
   endsAt: z.number().int().positive(),
-  priceCkb: z.number().min(0.01, "The lowest price is 0.01 CKB.").max(100_000),
+  /** The price in whole coins of `asset` (CKB unless it says RUSD). */
+  priceCkb: z.number().min(0.01, "The lowest price is 0.01.").max(100_000),
+  asset: z.enum(ASSETS, "Choose CKB or RUSD.").default("CKB"),
   capacity: z.number().int().min(1).max(10_000),
   perDevice: z.number().int().min(1).max(10).default(2),
   mode: z.enum(["door", "now"]).default("door"),
   listed: z.boolean().default(true),
+  drawAt: z.number().int().positive().optional(),
 });
 const NewOrder = z.object({
   pubkey: z.string().regex(/^[0-9a-f]{64}$/),
@@ -74,7 +78,8 @@ export function buildApi(app: Kofa, opts: { demo?: DemoWallet | null; trustProxy
   };
   const view = (e: EventRow) => ({
     slug: e.slug, title: e.title, description: e.description, venue: e.venue, organizer: e.organizer, startsAt: e.starts_at, endsAt: e.ends_at,
-    priceCkb: e.price / CKB, capacity: e.capacity, left: Math.max(0, e.capacity - app.seatsTaken(e.id)), perDevice: e.per_device, mode: e.mode, status: e.status, listed: e.listed === 1,
+    priceCkb: e.price / CKB, capacity: e.capacity, left: Math.max(0, e.capacity - app.seatsTaken(e.id)), perDevice: e.per_device, mode: e.mode, status: e.status, listed: e.listed === 1, asset: e.asset,
+    drawAt: e.draw_at, ...(e.draw_at ? { draw: app.drawInfo(e.id) } : {}),
   });
   const orderView = (orderId: string) => {
     const o = app.order(orderId);
@@ -108,14 +113,28 @@ export function buildApi(app: Kofa, opts: { demo?: DemoWallet | null; trustProxy
   api.post("/orders/:id/demo-pay", async (c) => {
     limit(c, "demo", 10);
     if (!opts.demo) throw new Refusal("no_demo", "The demo wallet is switched off.", 404);
-    await opts.demo.pay(app.order(c.req.param("id")));
+    const o = app.order(c.req.param("id"));
+    await opts.demo.pay(o, app.eventOf(o).asset);
     return c.json({ sent: true });
   });
 
   // Public status only. The QR can't be made from this: it needs the seed on the guest's phone.
-  api.get("/tickets/:id", (c) => {
-    const { ticket: t, event, order } = app.ticket(c.req.param("id"));
-    return c.json({ id: t.id, check: ticketCheck(t.pubkey), status: t.status, usedAt: t.used_at, payment: order.status, amountCkb: order.amount / CKB, event: view(event), now: app.now() });
+  const ticketView = (id: string) => {
+    const { ticket: t, event, order } = app.ticket(id);
+    return { id: t.id, check: ticketCheck(t.pubkey), status: t.status, usedAt: t.used_at, payment: order.status, amountCkb: order.amount / CKB, event: view(event), now: app.now() };
+  };
+  api.get("/tickets/:id", (c) => c.json(ticketView(c.req.param("id"))));
+  // Passing a ticket on: the holder signs an offer, the new holder claims it with the code from the link.
+  api.post("/tickets/:id/offer", async (c) => {
+    limit(c, "return", 20);
+    await app.offerTicket(c.req.param("id"), await body(c, z.object({ window: z.number().int().nonnegative(), offer: z.string().regex(/^[0-9a-f]{64}$/), sig: z.string().regex(/^[\w-]{86}$/) })));
+    return c.json({ ok: true });
+  });
+  api.post("/tickets/:id/claim", async (c) => {
+    limit(c, "return", 20);
+    const { token, pubkey } = await body(c, z.object({ token: z.string().min(20).max(100), pubkey: z.string().regex(/^[0-9a-f]{64}$/, "Please reload the page and try again.") }));
+    await app.claimTicket(c.req.param("id"), token, pubkey);
+    return c.json(ticketView(c.req.param("id")));
   });
 
   api.post("/tickets/:id/return", async (c) => {
@@ -129,7 +148,13 @@ export function buildApi(app: Kofa, opts: { demo?: DemoWallet | null; trustProxy
   api.get("/events/:slug/admin", async (c) => {
     const e = admin(c);
     const node = await app.fiber.balances().catch((e) => (log.error("node_unreachable", e, { doing: "dashboard" }), null));
-    return c.json({ event: view(e), hidden: e.listed < 0, ...app.summary(e), node });
+    return c.json({ event: view(e), hidden: e.listed < 0, ...app.summary(e), node, payable: app.payable(e.id), payouts: app.payouts(e.id).map(payoutView), payoutsOn: Boolean(app.payer) });
+  });
+  const payoutView = (p: PayoutRow) => ({ id: p.id, status: p.status, amountCkb: p.amount / CKB, feeCkb: p.fee === null ? null : p.fee / CKB, error: p.error, createdAt: p.created_at });
+  api.post("/events/:slug/payouts", async (c) => {
+    const e = admin(c);
+    const { invoice } = await body(c, z.object({ invoice: z.string().trim().min(10, "Paste an invoice from your wallet.").max(4000) }));
+    return c.json(payoutView(await app.withdraw(e.id, invoice)), 201);
   });
   api.post("/events/:slug/cancel", async (c) => {
     const e = admin(c);
@@ -154,9 +179,11 @@ export function buildApi(app: Kofa, opts: { demo?: DemoWallet | null; trustProxy
     const { gate, event } = app.asGate(c.req.header("x-gate-key"));
     return c.json({ label: gate.label, event: view(event), now: app.now() });
   });
+  // The list an offline gate checks against. Only what checking needs: no names, amounts or ticket ids.
+  api.get("/gate/pack", (c) => c.json(app.gatePack(c.req.header("x-gate-key"))));
   api.post("/gate/scan", async (c) => {
-    const { code, attempt } = await body(c, z.object({ code: z.string().max(400), attempt: z.string().regex(/^[\w-]{16,64}$/).optional() }));
-    return c.json(await app.scan(c.req.header("x-gate-key"), code, attempt));
+    const { code, attempt, scannedAt } = await body(c, z.object({ code: z.string().max(400), attempt: z.string().regex(/^[\w-]{16,64}$/).optional(), scannedAt: z.number().int().positive().optional() }));
+    return c.json(await app.scan(c.req.header("x-gate-key"), code, attempt, scannedAt));
   });
 
   // The two balances side by side, for the demo. Only exists when the demo wallet does.

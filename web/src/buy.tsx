@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, ckb, deviceId, errorText, go, usePoll, useNow, wallet, when, type EventView, type OrderView } from "./lib.ts";
+import { api, ApiError, ckb, day, deviceId, errorText, go, usePoll, useNow, wallet, when, type EventView, type OrderView } from "./lib.ts";
 import { orderKeys, outcome } from "./wallet.ts";
 import { seatsText } from "./home.tsx";
 import { Copy, Link, Loading, Notice, PageHead, Problem, Qr, Share } from "./ui.tsx";
+import { checkDraw } from "../../shared/draw.ts";
 
 export const modeWords = (m: "door" | "now") =>
   m === "door"
@@ -39,9 +40,12 @@ export function EventPage({ slug }: { slug: string }) {
       setBusy(false);
     }
   };
-  const story: [string, string][] = e.mode === "door"
-    ? [["You buy", `${ckb(e.priceCkb)} is locked. It is still yours.`], ["You walk in", "The gate scans your phone and the organizer is paid."], ["Plans change", "Hand the ticket back, or the event is cancelled, and it returns to you."]]
-    : [["You buy", `${ckb(e.priceCkb)} goes to the organizer when your ticket is made.`], ["You walk in", "The gate scans your phone."], ["Plans change", "If the event is cancelled, the organizer must refund you themself."]];
+  const drawing = Boolean(e.drawAt && !(e.draw && "seed" in e.draw));
+  const story: [string, string][] = drawing
+    ? [["You enter", `${ckb(e.priceCkb, e.asset)} is locked. It is still yours.`], ["The draw", `On ${day(e.drawAt!)}, ${e.capacity} entries are picked at random. Everyone else gets their money back at once.`], ["You walk in", "If you're picked, the gate scans your phone and the organizer is paid."]]
+    : e.mode === "door"
+    ? [["You buy", `${ckb(e.priceCkb, e.asset)} is locked. It is still yours.`], ["You walk in", "The gate scans your phone and the organizer is paid."], ["Plans change", "Hand the ticket back, or the event is cancelled, and it returns to you."]]
+    : [["You buy", `${ckb(e.priceCkb, e.asset)} goes to the organizer when your ticket is made.`], ["You walk in", "The gate scans your phone."], ["Plans change", "If the event is cancelled, the organizer must refund you themself."]];
   return (
     <main>
       <PageHead eyebrow={e.organizer} title={e.title} lead={`${when(e)} · ${e.venue}`}>
@@ -59,18 +63,19 @@ export function EventPage({ slug }: { slug: string }) {
             {e.description && <p className="about">{e.description}</p>}
             {open && <Share title={e.title} url={`${location.origin}/e/${slug}`} />}
           </section>
+          {e.drawAt && <DrawPanel e={e} />}
           <section className="panel">
             <h2>What happens to your money</h2>
             <ol className="story">{story.map(([t, x]) => <li key={t}><strong>{t}</strong><span>{x}</span></li>)}</ol>
           </section>
         </div>
         <aside className="buybox">
-          <p className="price">{ckb(e.priceCkb)}</p>
+          <p className="price">{ckb(e.priceCkb, e.asset)}</p>
           <p className="muted">{e.status === "cancelled" ? "This event was cancelled." : over ? "This event is over." : seatsText(e)}</p>
           {!over && e.status === "live" && <div className="meter" role="img" aria-label={`${e.capacity - e.left} of ${e.capacity} seats taken`}><i style={{ width: `${Math.round(((e.capacity - e.left) / e.capacity) * 100)}%` }} /></div>}
           <div className="howpay"><strong>{m.name}</strong><p>{m.short}</p></div>
           {problem && <Notice kind="bad">{problem}</Notice>}
-          {open && <button className="btn go wide big" disabled={busy} onClick={buy}>{busy ? "Holding your seat…" : "Get a ticket"}</button>}
+          {open && <button className="btn go wide big" disabled={busy} onClick={buy}>{busy ? "Holding your seat…" : drawing ? "Enter the draw" : "Get a ticket"}</button>}
           <p className="fine">We hold your seat for 10 minutes while you pay. Testnet: no real money.</p>
           {mine.length > 0 && <p className="yours-link"><Link href={`/t/${mine[0].ticketId}`}>{mine.length === 1 ? "Open your ticket" : `You have ${mine.length} tickets here`}</Link></p>}
         </aside>
@@ -121,7 +126,7 @@ export function PayPage({ id }: { id: string }) {
             <Copy text={o.invoice}>Copy invoice</Copy>
           </div>
           <div className="paysteps">
-            <p className="price">{ckb(o.amountCkb)}</p>
+            <p className="price">{ckb(o.amountCkb, o.event.asset)}</p>
             <p className={`timer ${left < 60 ? "late" : ""}`}>{left > 0 ? `Seat held for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Time's up. Checking one last time…"}</p>
             <div className="howpay"><strong>{modeWords(o.event.mode).name}</strong><p>{o.event.mode === "door" ? "When you pay, the money is locked, not sent. Your ticket appears here the moment it's locked." : "Your ticket appears here when the payment arrives."}</p></div>
             {o.demoWallet && (
@@ -138,5 +143,23 @@ export function PayPage({ id }: { id: string }) {
       {error && <p className="fine">Reconnecting… ({error.message})</p>}
       </div>
     </main>
+  );
+}
+
+/** A fair draw, and after it, everything needed to check it was fair. */
+function DrawPanel({ e }: { e: EventView }) {
+  const d = e.draw, done = d && "seed" in d ? d : null;
+  const [check, setCheck] = useState("");
+  return (
+    <section className="panel draw">
+      <h2>{done ? "The draw" : "Fair draw"}</h2>
+      {done ? <p>{done.entries.length} entries for {done.seats} seats. Drawn with CKB block <a href={`https://testnet.explorer.nervos.org/block/${done.block.hash}`} target="_blank" rel="noreferrer">#{done.block.number}</a>, the first block made after entries closed (its parent, #{done.prev.number}, was made before).</p>
+        : <p>More people may want in than there are seats. Entries close on {day(e.drawAt!)}; then {e.capacity} are picked at random, and everyone not picked gets their money back right away.</p>}
+      <details className="more"><summary>How you can check it's fair</summary>
+        <p>Before the draw we publish a fingerprint of a secret number: <code className="mono">{d?.commit.slice(0, 16)}…</code>. After it, we publish the number itself and mix in the first CKB block made after entries close, which nobody could know in advance and we can't choose. Each entry's place is a hash of the three, so we can't pick who wins.</p>
+        {done && <><p className="row"><button className="btn line small" onClick={() => setCheck(checkDraw(done, e.drawAt!) ?? "ok")}>Check the draw in this browser</button></p>
+          {check && <Notice kind={check === "ok" ? "good" : "bad"}>{check === "ok" ? "Checked: the secret matches its fingerprint and the winners follow from it." : check}</Notice>}</>}
+      </details>
+    </section>
   );
 }

@@ -59,3 +59,16 @@ export function returnCode(ticketId: string, signKey: Uint8Array, now: number): 
   return { window, sig: toB64(ed25519.sign(returnMessage(ticketId, window), signKey)) };
 }
 export const verifyReturn = (r: ReturnCode, ticketId: string, pubkey: string, now: number) => check(r.sig, returnMessage(ticketId, r.window), pubkey, r.window, now);
+
+/**
+ * Passing a ticket on, signed by the phone that holds it. `offer` is the fingerprint of a one-time code that travels
+ * in the link to the new holder; the server keeps only this fingerprint, so its database can't be used to claim.
+ */
+const passMessage = (ticketId: string, window: number, offer: string) => enc.encode(`kofa:pass:v1:${ticketId}:${window}:${offer}`);
+export interface PassCode { window: number; offer: string; sig: string }
+export const offerOf = (token: string) => toHex(sha256(enc.encode(`kofa:offer:v1:${token}`)));
+export function passCode(ticketId: string, signKey: Uint8Array, token: string, now: number): PassCode {
+  const window = Math.floor(now / WINDOW_MS), offer = offerOf(token);
+  return { window, offer, sig: toB64(ed25519.sign(passMessage(ticketId, window, offer), signKey)) };
+}
+export const verifyPass = (p: PassCode, ticketId: string, pubkey: string, now: number) => check(p.sig, passMessage(ticketId, p.window, p.offer), pubkey, p.window, now);

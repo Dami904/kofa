@@ -1,5 +1,6 @@
 // Demo wallet: a second Fiber node that plays the guest, so visitors can finish the journey without a
 // Fiber wallet. It only ever pays invoices this site just made, up to a small limit. Testnet only.
+import type { Asset } from "../shared/asset.ts";
 import type { OrderRow } from "./db.ts";
 import { Refusal } from "./core.ts";
 import { FiberNode, FiberRefused, type Balances } from "./fiber.ts";
@@ -15,17 +16,19 @@ export class DemoWallet {
     this.organizerAddress = organizerAddress;
     this.maxAmount = maxAmount;
   }
-  async pay(o: OrderRow) {
+  async pay(o: OrderRow, asset: Asset = "CKB") {
     if (o.status !== "waiting" || !o.invoice) throw new Refusal("not_payable", "This order is no longer waiting for payment.");
     if (o.amount > this.maxAmount) throw new Refusal("over_limit", "The demo wallet only pays for small tickets. Use your own Fiber wallet for this one.");
     if (this.paying.has(o.id)) return;
     this.paying.add(o.id);
     try {
       // Stops one visitor from locking up the whole demo wallet.
-      const { held } = await this.node.balances().catch((e) => {
+      const { held, spendable } = await this.node.balances(asset).catch((e) => {
         log.error("demo_balances", e, { orderId: o.id });
         throw new Refusal("demo_offline", "The demo wallet is offline right now. Nothing was charged.", 503);
       });
+      // RUSD needs its own channel, funded with RUSD from a faucet. Until then only real wallets can pay RUSD tickets.
+      if (spendable < o.amount && asset !== "CKB") throw new Refusal("demo_no_coin", `The test wallet has no ${asset} to pay with yet. Pay with your own Fiber wallet. Nothing was charged.`, 503);
       if (held + o.amount > this.maxAmount * 8) throw new Refusal("demo_busy", "The demo wallet has too many payments locked right now. Please try again later.", 503);
       await this.node.pay(o.invoice);
     } catch (e) {

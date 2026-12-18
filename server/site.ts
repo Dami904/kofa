@@ -15,7 +15,7 @@ const HEADERS = {
 };
 
 const escape = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const PAGES = new Set(["", "e", "pay", "t", "tickets", "gate", "new", "manage", "how", "record"]);
+const PAGES = new Set(["", "e", "pay", "t", "tickets", "gate", "new", "manage", "how", "record", "claim"]);
 
 /** What a chat app or a search engine sees. They don't run our scripts, so this has to be in the page itself. */
 function describePage(app: Kofa, at: string) {

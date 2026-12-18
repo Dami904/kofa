@@ -37,12 +37,16 @@ Tickets already sold still work. The organizer can't undo it.
 
 ## Settings
 
-Set as environment variables. Only `ORGANIZER_TOKEN` (and `GUEST_TOKEN`, with the test wallet on) is required, and you never type it: `pnpm live:tokens` writes both to `.env`, and the hosted copy makes its own at start.
+Set as environment variables. Only `ORGANIZER_TOKEN` (and `GUEST_TOKEN`, with the test wallet on) is required, and you never type it: `pnpm live:tokens` writes the tokens to `.env`, and the hosted copy makes its own at start. `PAYOUT_TOKEN` turns on organizer withdrawals.
 
 | Name | Default | Meaning |
 |---|---|---|
 | `ORGANIZER_RPC`, `ORGANIZER_TOKEN` | `http://127.0.0.1:8227`, none | Organizer's Fiber node and its access token |
 | `GUEST_RPC`, `GUEST_TOKEN` | `http://127.0.0.1:8237`, none | Demo wallet's node and token |
+| `ALERT_WEBHOOK_URL` | none: problems only in the log | A Discord or Slack incoming-webhook address. The server posts there when the payment node is down for 2 minutes, or money is stuck or lost. Treat it as a secret |
+| `CKB_RPC` | `https://testnet.ckbapp.dev/` | A CKB node to read the newest block from, for fair draws |
+| `PAYOUT_TOKEN` | none: withdrawals off | Token that lets the organizer's node send payouts, and nothing else |
+| `SITE_NAME` | `Kofa` | Name shown at the start of alert messages |
 | `ORGANIZER_P2P` | `/ip4/127.0.0.1/tcp/8228` | Where the demo wallet connects to the organizer |
 | `DEMO_WALLET` | on | `off` removes the demo wallet |
 | `DB_FILE` | `data/kofa.db` | Database file |

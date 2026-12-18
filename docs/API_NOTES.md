@@ -25,7 +25,22 @@ Seen on our own two nodes on 17 December 2026 unless marked "source" (read in Fi
 | Nobody collects or cancels? | **The money goes back by itself.** A lock left alone for 4h03 was dropped 2h41 before it expired, and the guest's payment became `Failed` (`pnpm live:timeout`). |
 | Does the organizer's node say so? | **No, and this is a trap.** The invoice still says `Received`, and `settle_invoice` even answers "ok", but no money arrives and it never becomes `Paid`. So we count money as collected only on `Paid`, return unused locks 2 hours after the event instead of waiting, and stop trying 14 days after payment. |
 
-## Running the node on Linux
+## Paying out (withdrawals)
+
+Measured on our two local nodes, 18 December (`pnpm live:payout`), with the guest's node playing the organizer's own wallet:
+
+| Question | Answer |
+|---|---|
+| Does `send_payment` mean paid? | No. It answers `Created` at once; `get_payment` said `Success` 370 ms later. |
+| Paying the same invoice twice? | Refused: "Payment session already exists", while in flight and after success. So the payment hash is a safe key for retries. |
+| Asking about a payment that was never sent? | Refused: "Payment session not found". Before that answer, a retry is safe for the same reason. |
+| Paying an invoice of our own node? | Refused: "allow_self_payment is not enabled". |
+| More than the node can send? | Refused before anything moves: "Insufficient balance: max outbound liquidity …". |
+| An expired invoice? | Refused: "invoice is expired". |
+| Something that isn't an invoice? | `parse_invoice` refuses it ("Bech32 error"). |
+| What an invoice says about itself | `parse_invoice` gives the amount, payment hash, `timestamp` (ms) and attributes: `expiry_time` (seconds), `payee_public_key`, and `udt_script` for a token. An invoice may also have no amount. |
+| Which rights does paying need? | `write("payments")` to send and `read("payments")` to check (Fiber's source: one doesn't imply the other). `parse_invoice` needs `read("invoices")`. |
+
 
 The portable Linux build in `node:24-slim` stopped at start with `Cannot resolve cell dep for type id` because the image has no root certificates, so it could not read the chain over https. Installing `ca-certificates` fixed it.
 

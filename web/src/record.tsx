@@ -6,7 +6,7 @@ export function RecordPage() {
   const { data: d, error, reload } = usePoll(() => api<RecordView>("/record"), 10_000, []);
   if (!d && error) return <Problem title="The record didn't load" text={error.message} onRetry={reload} />;
   if (!d) return <main className="wrap page"><Loading what="the record" /></main>;
-  const t = d.totals;
+  const t = d.totals, r = d.totalsByAsset?.RUSD;
   return (
     <main>
       <PageHead eyebrow="Public record" title="Where the money is" lead="Every public event on Kofa, and what happened to its ticket money. With pay at the door, organizers are paid only for guests who were let in." />
@@ -18,11 +18,17 @@ export function RecordPage() {
         <div className="tile ok"><span>Paid</span><b>{shannons(t.paid)}</b><em>{t.refundsOwed ? `${shannons(t.refundsOwed)} owed back to guests` : "Guest let in, or pay now"}</em></div>
         <div className="tile"><span>Returned to guests</span><b>{shannons(t.returned)}</b><em>{t.lost ? `${shannons(t.lost)} lost by organizers` : "Cancelled, handed back or no-show"}</em></div>
       </div>
+      {r && (r.sold > 0) && <div className="tiles four">
+        <div className="tile"><span>RUSD tickets</span><b>{r.sold}</b><em>{r.letIn} let in</em></div>
+        <div className="tile lk"><span>RUSD locked now</span><b>{shannons(r.locked, "RUSD")}</b><em>{r.pending ? `${shannons(r.pending, "RUSD")} more on its way` : "Priced in US dollars"}</em></div>
+        <div className="tile ok"><span>RUSD paid</span><b>{shannons(r.paid, "RUSD")}</b><em>{r.refundsOwed ? `${shannons(r.refundsOwed, "RUSD")} owed back` : "Guest let in, or pay now"}</em></div>
+        <div className="tile"><span>RUSD returned</span><b>{shannons(r.returned, "RUSD")}</b><em>{r.lost ? `${shannons(r.lost, "RUSD")} lost` : "Cancelled, handed back or no-show"}</em></div>
+      </div>}
       <section className="panel">
         <h2>By event</h2>
         {d.events.length ? (
           <table className="table stack"><thead><tr><th>Event</th><th>Tickets</th><th>Let in</th><th>Locked</th><th>On its way</th><th>Paid</th><th>Returned</th></tr></thead>
-            <tbody>{d.events.map((e) => <tr key={e.slug}><td className="wide" data-label="Event"><Link href={`/e/${e.slug}`}>{e.title}</Link><small>{day(e.startsAt)} · {e.mode === "door" ? "Pay at the door" : "Pay now"}{e.status === "cancelled" ? " · Cancelled" : ""}</small></td><td data-label="Tickets">{e.sold}</td><td data-label="Let in">{e.letIn}</td><td data-label="Locked">{shannons(e.locked)}</td><td data-label="On its way">{shannons(e.pending)}</td><td data-label="Paid">{shannons(e.paid)}{e.refundsOwed > 0 && <small>{shannons(e.refundsOwed)} to refund</small>}</td><td data-label="Returned">{shannons(e.returned)}{e.lost > 0 && <small>{shannons(e.lost)} lost by the organizer</small>}</td></tr>)}</tbody></table>
+            <tbody>{d.events.map((e) => <tr key={e.slug}><td className="wide" data-label="Event"><Link href={`/e/${e.slug}`}>{e.title}</Link><small>{day(e.startsAt)} · {e.mode === "door" ? "Pay at the door" : "Pay now"}{e.status === "cancelled" ? " · Cancelled" : ""}</small></td><td data-label="Tickets">{e.sold}</td><td data-label="Let in">{e.letIn}</td><td data-label="Locked">{shannons(e.locked, e.asset)}</td><td data-label="On its way">{shannons(e.pending, e.asset)}</td><td data-label="Paid">{shannons(e.paid, e.asset)}{e.refundsOwed > 0 && <small>{shannons(e.refundsOwed)} to refund</small>}</td><td data-label="Returned">{shannons(e.returned, e.asset)}{e.lost > 0 && <small>{shannons(e.lost)} lost by the organizer</small>}</td></tr>)}</tbody></table>
         ) : <p className="muted">No tickets sold yet. The first one shows up here.</p>}
       </section>
       <section className="panel">

@@ -28,7 +28,7 @@
       "dest": "https://kofa-api-production.up.railway.app/$1"
     },
     { "src": "/assets/(.*)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "continue": true },
-    { "src": "/(tickets|gate|new|how|record|(e|pay|t|manage)/[^/]+)", "dest": "/index.html" },
+    { "src": "/(tickets|gate|new|how|record|(e|pay|t|manage|claim)/[^/]+)", "dest": "/index.html" },
     { "handle": "filesystem" },
     { "src": "/(.*)", "status": 404, "dest": "/404.html" }
   ]

@@ -5,11 +5,13 @@
 | Key or party | Can do | If it leaks |
 |---|---|---|
 | Guest's ticket seed (guest's phone only) | Show a valid QR, release the payment | Thief can use the ticket. Can't send the money to themselves |
-| Gate link | Check people in at one event | Thief still needs a guest's live QR. Organizer can switch it off, even mid-scan |
-| Admin link | See sales, cancel the event, make gate links, show or hide the event on the home page | Event can be cancelled. Locked money goes back to guests, not to the thief |
+| Gate link | Check people in at one event; download that event's offline list (ticket keys and payment fingerprints, by fingerprint of the ticket id) | Thief still needs a guest's live QR. Could mark a ticket used from an old QR seen in the last 6 hours, paying the organizer for someone who didn't come. Organizer can switch it off, even mid-scan |
+| Pass-on link | Take over one ticket, once | Whoever opens it first gets the ticket. The holder can make a new link, which cancels the old one, until it's claimed |
+| Admin link | See sales, cancel the event, make gate links, show or hide the event on the home page, send the event's collected money to a wallet | **Thief can withdraw the event's collected money to their own wallet.** Locked money still goes back to guests, not to the thief. Organizers should withdraw often |
 | Organizer's Fiber node | Holds the organizer's money | Organizer's channel funds are lost. Unscanned pay-at-the-door payments can't be collected without the guests' secrets |
 | Demo wallet node | Pays invoices made by this server | Test coins only |
 | Server's token for the organizer's node | Make, read, collect and cancel invoices; read channels | Can't send money or close channels. The server tests this at start and refuses to run with a token that can |
+| Server's payout token for the organizer's node | Send payments and check them; nothing else | **Can send all the money in the organizer's channels.** Kept apart from the everyday token, which still can't send, and used only by the payout code, which pays each event only what it collected. Without it payouts are switched off. `pnpm live:tokens:check` proves what it can and can't do |
 | Kofa server | Decides who gets in; talks to the node | See below |
 
 Admin and gate links are stored only as fingerprints. Unknown or missing keys are refused.
@@ -52,6 +54,9 @@ An event's name appears in the page for link previews. It is escaped, so it can'
 
 ## Not defended
 - **A leaked server token.** It can't send money or touch channels, but it could cancel guests' payments or make invoices. It has no end date; replacing it means changing the node's signing key.
+- **A guest let in by an offline gate** can still hand the ticket back from their own phone until the gate is back online. The organizer then isn't paid for them. The gate reports it when it syncs.
+- **The server could stuff a draw** with entries of its own. The seed and the CKB block keep it from picking winners directly, and every entry is published.
+- **A leaked payout token, or someone who takes over the server.** Either can empty the organizer node's channels. The limits per event are in our code, not in the node. With real money the payout token belongs on a separate small service, or payouts need the organizer's signature.
 - **The node's signing key** (`fiber/nodes/*/token-key`) can make a token for anything. With real money, the node must run as a different user or on another machine, so the web server can't read this key. On our test PC they share one user, so the limited token gives no protection there against someone who takes over the PC.
 - **A dishonest website.** The page code could be changed to send the secret early. Guests rely on whoever hosts the site.
 - **Scan, then refuse entry.** The organizer is paid at the scan. We keep the time and gate, nothing more.
@@ -62,4 +67,5 @@ An event's name appears in the page for link previews. It is escaped, so it can'
 ## Weakest points, worst first
 1. Guests must trust the hosted page
 2. Seat blocking by one person with many addresses
-3. The server's node token has no end date
+3. The server's payout token can send money, and a stolen admin link can withdraw an event's money
+4. The server's node token has no end date

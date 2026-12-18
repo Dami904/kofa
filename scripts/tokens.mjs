@@ -25,12 +25,17 @@ export const publicKey = (name) => signingKey(name).getPublicKey().toString();
 export const RIGHTS = {
   // The server's token for the organizer's node: make, read, collect and cancel invoices. It can't send money or touch channels.
   organizer: ['read("invoices")', 'write("invoices")', 'read("channels")'],
+  // Payouts to organizers: send a payment and check on it, nothing else. Kept apart so the server's everyday key still can't send.
+  payout: ['write("payments")', 'read("payments")'],
   // The demo wallet has to pay, so its token can.
   guest: ['write("payments")', 'read("channels")', 'read("peers")', 'write("peers")'],
 };
 const ALL = ["invoices", "payments", "channels", "peers", "node", "graph"].flatMap((r) => [`read("${r}")`, `write("${r}")`]);
 
+/** The key a token is signed with is the node's: the payout token belongs to the organizer's node. */
+const NODE = { payout: "organizer" };
 export function mint(name, rights, minutes) {
+  name = NODE[name] ?? name;
   const b = Biscuit.builder();
   b.addCode(rights.map((r) => `${r};`).join("\n"));
   if (minutes !== undefined) b.addCode(`check if time($t), $t <= ${new Date(Date.now() + minutes * 60_000).toISOString().replace(/\.\d+Z/, "Z")};`);
@@ -42,7 +47,7 @@ export const ownerToken = (name) => mint(name, ALL, 60);
 if (import.meta.main) {
   // Writes the server's two limited tokens into .env, keeping any other lines.
   const file = path.resolve(import.meta.dirname, "../.env");
-  const keep = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split(/\r?\n/).filter((l) => l && !/^(ORGANIZER|GUEST)_TOKEN=/.test(l)) : [];
-  fs.writeFileSync(file, [...keep, `ORGANIZER_TOKEN=${mint("organizer", RIGHTS.organizer)}`, `GUEST_TOKEN=${mint("guest", RIGHTS.guest)}`, ""].join("\n"), { mode: 0o600 });
-  console.log("Saved the server's two tokens in .env");
+  const keep = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split(/\r?\n/).filter((l) => l && !/^(ORGANIZER|GUEST|PAYOUT)_TOKEN=/.test(l)) : [];
+  fs.writeFileSync(file, [...keep, `ORGANIZER_TOKEN=${mint("organizer", RIGHTS.organizer)}`, `GUEST_TOKEN=${mint("guest", RIGHTS.guest)}`, `PAYOUT_TOKEN=${mint("payout", RIGHTS.payout)}`, ""].join("\n"), { mode: 0o600 });
+  console.log("Saved the server's three tokens in .env");
 }

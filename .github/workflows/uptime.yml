@@ -1,0 +1,20 @@
+# Checks the live site every 30 minutes. If it fails, GitHub emails the repo owner about the failed run.
+# Only reads the public health page: no secrets, no money.
+name: Uptime
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: The site and its payment node answer
+        run: |
+          for i in 1 2 3; do
+            body=$(curl -fsS --max-time 20 https://kofa-tickets.vercel.app/api/health) && echo "$body" | grep -q '"organizerNode":true' && { echo "ok: $body"; exit 0; }
+            echo "try $i failed: ${body:-no answer}"; sleep 30
+          done
+          exit 1

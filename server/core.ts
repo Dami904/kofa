@@ -1,7 +1,10 @@
 import crypto from "node:crypto";
-import { fromB64, hashSecret, parseGateCode, toHex, verifyGateCode, verifyReturn, type ReturnCode } from "../shared/ticket.ts";
-import { tx, type Db, type EventRow, type GateKeyRow, type OrderRow, type OrderStatus, type PayMode, type TicketRow } from "./db.ts";
-import type { Fiber } from "./fiber.ts";
+import { fromB64, hashSecret, offerOf, parseGateCode, toHex, verifyGateCode, verifyPass, verifyReturn, type PassCode, type ReturnCode } from "../shared/ticket.ts";
+import { tx, type Db, type EventRow, type GateKeyRow, type OrderRow, type OrderStatus, type PayMode, type PayoutRow, type TicketRow } from "./db.ts";
+import { FiberRefused, type Fiber, type Payer } from "./fiber.ts";
+import { assetOf, type Asset } from "../shared/asset.ts";
+import { drawCommit, entryOf, pickWinners, type DrawProof, type Block } from "../shared/draw.ts";
+import { packKey, type GatePack } from "../shared/offline.ts";
 import { log } from "./log.ts";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -27,6 +30,14 @@ const REPLAY_MS = 2 * MIN;
 const STRONG_KEY = /^[\w-]{32,128}$/;
 /** Random keys of this length always use many different characters; "aaaa…" doesn't. */
 const strong = (k: string) => STRONG_KEY.test(k) && new Set(k).size >= 16;
+/** How long after an offline scan its check-in is still accepted. */
+const OFFLINE_MAX_MS = 6 * 3_600_000;
+/** A draw takes up to this many entries per seat. */
+const DRAW_ENTRIES_PER_SEAT = 10;
+/** The most a payout may spend on network fees: 0.5% (Fiber's default), and never less than 0.01 CKB. */
+export const payoutFeeLimit = (amount: number) => Math.max(Math.ceil(amount * 0.005), 1_000_000);
+/** An invoice that runs out sooner than this could expire before the payment arrives. */
+const PAYOUT_MIN_LIFE_MS = MIN;
 
 /** A refusal that is safe to show to the person using the site. */
 export class Refusal extends Error {
@@ -43,27 +54,30 @@ const id = (p: string) => `${p}_${crypto.randomBytes(12).toString("base64url")}`
 const newKey = () => crypto.randomBytes(24).toString("base64url");
 export const hashKey = (k: string) => crypto.createHash("sha256").update(k).digest("hex");
 
-export interface NewEvent { adminKey?: string; title: string; description: string; venue: string; organizer: string; startsAt: number; endsAt: number; price: number; capacity: number; perDevice: number; mode: PayMode; listed?: boolean }
-export interface RecordRow { slug: string; title: string; mode: PayMode; status: EventRow["status"]; startsAt: number; sold: number; letIn: number; locked: number; pending: number; paid: number; returned: number; lost: number; refundsOwed: number }
+export interface NewEvent { adminKey?: string; title: string; description: string; venue: string; organizer: string; startsAt: number; endsAt: number; price: number; capacity: number; perDevice: number; mode: PayMode; listed?: boolean; asset?: Asset; drawAt?: number }
+export interface RecordRow { slug: string; title: string; asset: Asset; mode: PayMode; status: EventRow["status"]; startsAt: number; sold: number; letIn: number; locked: number; pending: number; paid: number; returned: number; lost: number; refundsOwed: number }
 export interface ScanResult { result: "ok" | "used" | "invalid"; message: string; usedAt?: number; payment?: "paid" | "collecting"; replay?: boolean }
 
 /** A seat is free again only once its payment is confirmed cancelled. */
 const HOLDING = "('creating','waiting','ticketed','collecting','releasing','paid','lost')";
 
 /** `endsBy`: when the last of these locks must have ended by itself. */
-export interface Alert { kind: "refund_stuck" | "collect_stuck" | "payment_lost"; count: number; amount: number; since: number; endsBy: number }
+export interface Alert { kind: "refund_stuck" | "collect_stuck" | "payment_lost" | "payout_stuck"; count: number; amount: number; since: number; endsBy: number }
 
 export class Kofa {
   db: Db;
   fiber: Fiber;
+  /** Sends payouts. Without it, organizers can't withdraw. */
+  payer: Payer | null;
   now: () => number;
   private busy = new Set<string>();
   private ticking = false;
   private lastError = new Map<string, { text: string; at: number }>();
 
-  constructor(db: Db, fiber: Fiber, now: () => number = Date.now) {
+  constructor(db: Db, fiber: Fiber, now: () => number = Date.now, payer: Payer | null = null) {
     this.db = db;
     this.fiber = fiber;
+    this.payer = payer;
     this.now = now;
   }
 
@@ -78,13 +92,20 @@ export class Kofa {
     if (e.endsAt <= now) throw new Refusal("bad_times", "The event must be in the future.", 400);
     if (e.mode === "door" && e.endsAt + LOCK_AFTER_END_MS - now > MAX_LOCK_MS)
       throw new Refusal("too_far", "Pay at the door works for events ending within 12 days. Choose Pay now, or create the event closer to the date.", 400);
+    if (e.drawAt !== undefined) {
+      if (e.mode !== "door") throw new Refusal("bad_draw", "A draw needs pay at the door, so people who aren't picked get their money straight back.", 400);
+      if (e.drawAt <= now) throw new Refusal("bad_draw", "The draw must be in the future.", 400);
+      if (e.drawAt >= e.startsAt) throw new Refusal("bad_draw", "The draw must be before the event starts.", 400);
+    }
     const adminKey = e.adminKey ?? newKey();
     const base = e.title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "event";
     const row: EventRow = {
       id: id("evt"), slug: `${base}-${crypto.randomBytes(e.listed === false ? 12 : 3).toString("hex")}`, title: e.title, description: e.description, venue: e.venue, organizer: e.organizer,
       starts_at: e.startsAt, ends_at: e.endsAt, price: e.price, capacity: e.capacity, per_device: e.perDevice, mode: e.mode, status: "live", admin_hash: hashKey(adminKey), created_at: now, listed: e.listed === false ? 0 : 1,
+      asset: e.asset ?? "CKB",
+      draw_at: e.drawAt ?? null, draw_seed: e.drawAt ? crypto.randomBytes(32).toString("hex") : null, draw_block: null, draw_entries: null, drawn_at: null,
     };
-    this.db.prepare(`insert into events values (:id,:slug,:title,:description,:venue,:organizer,:starts_at,:ends_at,:price,:capacity,:per_device,:mode,:status,:admin_hash,:created_at,:listed)`).run({ ...row });
+    this.db.prepare(`insert into events values (:id,:slug,:title,:description,:venue,:organizer,:starts_at,:ends_at,:price,:capacity,:per_device,:mode,:status,:admin_hash,:created_at,:listed,:asset,:draw_at,:draw_seed,:draw_block,:draw_entries,:drawn_at)`).run({ ...row });
     return { event: row, adminKey };
   }
   events() {
@@ -103,15 +124,17 @@ export class Kofa {
    */
   record(show = 50) {
     const rows = this.db.prepare(`
-      select e.slug, e.title, e.mode, e.status, e.starts_at startsAt, count(*) sold, sum(t.status = 'used') letIn,
+      select e.slug, e.title, e.asset, e.mode, e.status, e.starts_at startsAt, count(*) sold, sum(t.status = 'used') letIn,
         sum(iif(o.status = 'ticketed', o.amount, 0)) locked, sum(iif(o.status in ('collecting','releasing'), o.amount, 0)) pending,
         sum(iif(o.status = 'paid', o.amount, 0)) paid, sum(iif(o.status = 'released', o.amount, 0)) returned, sum(iif(o.status = 'lost', o.amount, 0)) lost,
         sum(iif(t.status = 'refund_owed', o.amount, 0)) refundsOwed
       from tickets t join orders o on o.id = t.order_id join events e on e.id = t.event_id where e.listed = 1
       group by e.id order by max(t.created_at) desc`).all() as unknown as RecordRow[];
-    const totals = { sold: 0, letIn: 0, locked: 0, pending: 0, paid: 0, returned: 0, lost: 0, refundsOwed: 0 };
-    for (const r of rows) for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] += r[k];
-    return { events: rows.slice(0, show), totals };
+    // Each coin is added up on its own: 1 CKB and 1 RUSD aren't the same amount.
+    const zero = () => ({ sold: 0, letIn: 0, locked: 0, pending: 0, paid: 0, returned: 0, lost: 0, refundsOwed: 0 });
+    const totalsByAsset: Record<Asset, ReturnType<typeof zero>> = { CKB: zero(), RUSD: zero() };
+    for (const r of rows) for (const k of Object.keys(zero()) as (keyof ReturnType<typeof zero>)[]) totalsByAsset[r.asset][k] += r[k];
+    return { events: rows.slice(0, show), totals: totalsByAsset.CKB, totalsByAsset };
   }
   event(slug: string): EventRow {
     const e = this.db.prepare("select * from events where slug = ?").get(slug) as unknown as EventRow | undefined;
@@ -142,7 +165,7 @@ export class Kofa {
       return prior;
     }
     if (e.mode === "door" && !p.hash) throw new Refusal("hash_needed", "This event needs a payment lock from your phone.", 400);
-    const room = (await this.fiber.balances().catch((err) => {
+    const room = (await this.fiber.balances(e.asset).catch((err) => {
       log.error("node_unreachable", err, { doing: "create_order" });
       throw new Refusal("node_offline", "Ticket sales are paused because the organizer's payment node is offline. Nothing was charged.", 503);
     })).canReceive;
@@ -163,12 +186,15 @@ export class Kofa {
       if (same) return same;
       const live = this.eventById(e.id);
       if (live.status !== "live" || live.ends_at <= now) throw new Refusal("closed", "Ticket sales for this event have closed.");
-      if (this.seatsTaken(e.id) >= e.capacity) throw new Refusal("sold_out", "Every seat is taken right now. Unpaid seats free up after 10 minutes.");
+      if (live.draw_at && !live.drawn_at && live.draw_at <= now) throw new Refusal("closed", "Entries for the draw have closed. Results are coming.");
+      if (this.seatsTaken(e.id) >= (live.draw_at && !live.drawn_at ? e.capacity * DRAW_ENTRIES_PER_SEAT : e.capacity)) throw new Refusal("sold_out", "Every seat is taken right now. Unpaid seats free up after 10 minutes.");
       if (count(`select count(*) n from orders where event_id = ? and device = ? and status in ${HOLDING}`, e.id, o.device) >= e.per_device)
         throw new Refusal("limit", `You already have your limit of ${e.per_device} for this event.`);
       if (count("select count(*) n from orders where hash = ?", o.hash)) throw new Refusal("hash_reused", "Please start again from the event page.");
-      if (count("select sum(amount) n from orders where status in ('creating','waiting')") + o.amount > room || count("select count(*) n from orders where status in ('creating','waiting','ticketed','collecting','releasing')") >= MAX_LOCKS)
-        throw new Refusal("no_room", "The organizer's payment channel is full right now. Please try again later. Nothing was charged.", 503);
+      // Each coin has its own channels, so only orders in this event's coin use up this room.
+      const waiting = count("select sum(o.amount) n from orders o join events v on v.id = o.event_id where o.status in ('creating','waiting') and v.asset = ?", e.asset);
+      if (waiting + o.amount > room || count("select count(*) n from orders where status in ('creating','waiting','ticketed','collecting','releasing')") >= MAX_LOCKS)
+        throw new Refusal("no_room", `The organizer's payment channel can't take more ${e.asset} right now. Please try again later. Nothing was charged.`, 503);
       this.db.prepare(`insert into orders values (:id,:event_id,:hash,:pubkey,:device,:mode,:amount,:secret,:invoice,:status,:pay_by,:lock_ms,:created_at,:updated_at)`).run({ ...o });
       this.note(o.id, "creating", "seat held");
     });
@@ -215,16 +241,68 @@ export class Kofa {
       } catch (err) {
         log.error("prune_scan_attempts", err);
       }
+      await this.runDraws().catch((err) => log.error("draw", err));
       const open = this.db.prepare("select id from orders where status in ('creating','waiting','collecting','releasing') order by status <> 'collecting', updated_at limit 200").all() as { id: string }[];
       for (const { id } of open) await this.advance(id);
+      const sending = this.db.prepare("select id from payouts where status = 'sending' order by updated_at limit 50").all() as { id: string }[];
+      for (const { id } of sending) await this.advancePayout(id);
     } finally {
       this.ticking = false;
     }
   }
+  // ---------- fair draws ----------
+  /** Reads CKB blocks, mixed into draws so nobody can know the result before entries close. Set by the server. */
+  beacon: { tip(): Promise<Block>; at(n: number): Promise<Block> } | null = null;
+  /** The first block made at or after `t`, and its parent (made before). Null until the chain has passed `t`. */
+  private async firstBlockAfter(t: number): Promise<{ block: Block; prev: Block } | null> {
+    const b = this.beacon!, tip = await b.tip();
+    if (tip.timestamp < t) return null;
+    // Find a block made before `t`, then narrow down. Block times only go up (closely enough: CKB checks them).
+    let hi = tip.number, step = 4096, lo = Math.max(0, hi - step);
+    while (lo > 0 && (await b.at(lo)).timestamp >= t) { hi = lo; step *= 2; lo = Math.max(0, lo - step); }
+    if ((await b.at(lo)).timestamp >= t) return null; // can't happen on a real chain
+    while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if ((await b.at(mid)).timestamp >= t) hi = mid; else lo = mid; }
+    return { block: await b.at(hi), prev: await b.at(lo) };
+  }
+  private async runDraws() {
+    const due = this.db.prepare("select * from events where draw_at is not null and drawn_at is null and draw_at <= ? and status = 'live'").all(this.now()) as unknown as EventRow[];
+    for (const e of due) {
+      if (!this.beacon) { log.warn("draw_waiting", { eventId: e.id, why: "no CKB block source" }); continue; }
+      const pinned = await this.firstBlockAfter(e.draw_at!);
+      if (!pinned) continue; // the chain hasn't reached the draw time yet
+      const { block, prev } = pinned;
+      const losers = tx(this.db, () => {
+        if ((this.eventById(e.id)).drawn_at) return [];
+        const entries = this.db.prepare("select * from tickets where event_id = ? and status = 'entry'").all(e.id) as unknown as TicketRow[];
+        const ids = entries.map((t) => entryOf(t.id)), won = new Set(pickWinners(e.draw_seed!, block.hash, ids, e.capacity));
+        const lost: OrderRow[] = [];
+        for (const t of entries) {
+          const win = won.has(entryOf(t.id));
+          this.db.prepare("update tickets set status = ? where id = ? and status = 'entry'").run(win ? "valid" : "not_picked", t.id);
+          const o = this.order(t.order_id);
+          if (!win && this.move(o, ["ticketed"], "releasing", "not picked in the draw")) lost.push(o);
+        }
+        this.db.prepare("update events set drawn_at = ?, draw_block = ?, draw_entries = ? where id = ?").run(this.now(), JSON.stringify({ ...block, prev }), JSON.stringify(ids), e.id);
+        log.info("draw", { eventId: e.id, entries: ids.length, seats: e.capacity, block: block.number });
+        return lost;
+      });
+      for (const o of losers) await this.advance(o.id);
+    }
+  }
+  /** Before the draw only the commitment; after it, everything needed to repeat it. */
+  drawInfo(eventId: string): { commit: string } | DrawProof {
+    const e = this.eventById(eventId);
+    if (!e.draw_seed) return { commit: "" };
+    const commit = drawCommit(e.draw_seed);
+    if (!e.drawn_at) return { commit };
+    const { prev, ...block } = JSON.parse(e.draw_block!) as Block & { prev: Block }, entries = JSON.parse(e.draw_entries!) as string[];
+    return { commit, seed: e.draw_seed, block, prev, seats: e.capacity, entries, winners: pickWinners(e.draw_seed, block.hash, entries, e.capacity) };
+  }
+
   private closeFinishedEvents() {
     const due = this.db.prepare("select o.* from orders o join events e on e.id = o.event_id where o.status = 'ticketed' and e.ends_at + ? <= ?").all(RELEASE_AFTER_MS, this.now()) as unknown as OrderRow[];
     for (const o of due) tx(this.db, () => {
-      if (this.db.prepare("update tickets set status = 'ended' where order_id = ? and status = 'valid'").run(o.id).changes) this.move(o, ["ticketed"], "releasing", "event over, guest never scanned");
+      if (this.db.prepare("update tickets set status = 'ended' where order_id = ? and status in ('valid','entry')").run(o.id).changes) this.move(o, ["ticketed"], "releasing", "event over, guest never scanned");
     });
   }
 
@@ -260,7 +338,7 @@ export class Kofa {
         if (!inv) {
           const e = this.eventById(o.event_id);
           const left = Math.floor((o.pay_by - now) / 1000);
-          await this.fiber.newInvoice({ amount: o.amount, hash: o.hash, description: `Ticket: ${e.title}`.slice(0, 100), expirySeconds: left, lockMs: o.lock_ms });
+          await this.fiber.newInvoice({ amount: o.amount, hash: o.hash, description: `Ticket: ${e.title}`.slice(0, 100), expirySeconds: left, lockMs: o.lock_ms, asset: e.asset });
           inv = await this.fiber.getInvoice(o.hash);
         }
         if (!inv) return;
@@ -316,7 +394,12 @@ export class Kofa {
   private issue(o: OrderRow) {
     tx(this.db, () => {
       if (!this.move(o, ["waiting"], o.mode === "now" ? "collecting" : "ticketed", "payment locked, ticket issued")) return;
-      this.db.prepare("insert into tickets values (?,?,?,?,'valid',null,null,?)").run(id("tkt"), o.event_id, o.id, o.pubkey, this.now());
+      // In a draw, a ticket is an entry until the draw. Paid after the draw with every seat gone: straight back.
+      const e = this.eventById(o.event_id);
+      const full = () => Number((this.db.prepare("select count(*) n from tickets where event_id = ? and status in ('valid','used')").get(e.id) as { n: number }).n) >= e.capacity;
+      const status = !e.draw_at ? "valid" : !e.drawn_at ? "entry" : full() ? "not_picked" : "valid";
+      this.db.prepare("insert into tickets values (?,?,?,?,?,null,null,?)").run(id("tkt"), o.event_id, o.id, o.pubkey, status, this.now());
+      if (status === "not_picked") this.move(o, ["ticketed"], "releasing", "paid after the draw, no seat left");
     });
   }
 
@@ -343,7 +426,7 @@ export class Kofa {
   }
 
   private whyNot = (status: string) =>
-    status === "refund_owed" ? "This event was cancelled. The organizer still owes this guest a refund." : status === "ended" ? "This event is over." : status === "given_back" ? "The guest handed this ticket back and has their money." : "This ticket was cancelled and the payment was released.";
+    status === "refund_owed" ? "This event was cancelled. The organizer still owes this guest a refund." : status === "ended" ? "This event is over." : status === "given_back" ? "The guest handed this ticket back and has their money." : status === "entry" ? "This is a draw entry. The draw hasn't happened yet." : status === "not_picked" ? "This ticket wasn't picked in the draw. The guest has their money back." : "This ticket was cancelled and the payment was released.";
 
   /** The same gate asking again about the check-in it just made, because the first answer never arrived. */
   private replay(attempt: string | undefined, ticketId: string, gateId: string): ScanResult | null {
@@ -355,8 +438,20 @@ export class Kofa {
     return { result: "ok", message: "Let them in", replay: true, payment: t.order.status === "paid" ? "paid" : "collecting" };
   }
 
-  async scan(gateKey: string | undefined, code: string, attempt?: string): Promise<ScanResult> {
+  /** The offline gate's list: every ticket's key and payment fingerprint, keyed by a fingerprint of its id. */
+  gatePack(gateKey: string | undefined): GatePack {
+    const { event } = this.asGate(gateKey);
+    const rows = this.db.prepare("select t.id, t.pubkey, t.status, o.mode, o.hash from tickets t join orders o on o.id = t.order_id where t.event_id = ? and t.status in ('valid','used')").all(event.id) as { id: string; pubkey: string; status: string; mode: PayMode; hash: string }[];
+    return { eventId: event.id, at: this.now(), tickets: Object.fromEntries(rows.map((r) => [packKey(r.id), { pubkey: r.pubkey, hash: r.mode === "door" ? r.hash : null, used: r.status === "used" }])) };
+  }
+
+  /** `scannedAt`: when an offline gate let the guest in; it sends the check-in once it's back online. */
+  async scan(gateKey: string | undefined, code: string, attempt?: string, scannedAt?: number): Promise<ScanResult> {
     const { gate, event } = this.asGate(gateKey);
+    // Offline check-ins are believed for a few hours: the QR is checked against the time it was scanned.
+    if (scannedAt !== undefined && (scannedAt > this.now() + 60_000 || scannedAt < this.now() - OFFLINE_MAX_MS))
+      return { result: "invalid", message: "This offline check-in is too old to accept." };
+    const when = scannedAt ?? this.now();
     const no = (reason: string, message: string): ScanResult => {
       this.db.prepare("insert into rejections (event_id, gate, reason, at) values (?,?,?,?)").run(event.id, gate.label, reason, this.now());
       return { result: "invalid", message };
@@ -367,7 +462,7 @@ export class Kofa {
     if (!t) return no("unknown_ticket", "This ticket does not exist.");
     if (t.event_id !== event.id) return no("other_event", "This ticket is for a different event.");
     // Signature first: until it passes, we don't know this is the guest's phone.
-    const sig = verifyGateCode(c, t.pubkey, this.now());
+    const sig = verifyGateCode(c, t.pubkey, when);
     if (sig === "bad_signature") return no("bad_signature", "This QR was not made by the ticket owner's phone.");
     if (t.status === "used") {
       const replayed = this.replay(attempt, t.id, gate.id);
@@ -391,7 +486,7 @@ export class Kofa {
       if (inv === null || (inv && inv.status !== "Received" && inv.status !== "Paid")) return no("lock_gone", "The payment for this ticket is no longer there.");
     }
 
-    const at = this.now();
+    const at = when;
     const first = tx(this.db, () => {
       this.asGate(gateKey); // checked again: the link may have been switched off while we asked the node
       if (!this.db.prepare("update tickets set status = 'used', used_at = ?, gate = ? where id = ? and status = 'valid'").run(at, gate.label, t.id).changes) return false;
@@ -426,10 +521,44 @@ export class Kofa {
     if (o.mode !== "door") throw new Refusal("not_returnable", "This ticket was paid up front, so only the organizer can refund it.");
     tx(this.db, () => {
       // Only a ticket nobody has scanned. A scan landing at the same moment gets here first or not at all.
-      if (!this.db.prepare("update tickets set status = 'given_back' where id = ? and status = 'valid'").run(t.id).changes) throw new Refusal("not_returnable", "This ticket can't be handed back any more.");
+      if (!this.db.prepare("update tickets set status = 'given_back' where id = ? and status in ('valid','entry')").run(t.id).changes) throw new Refusal("not_returnable", "This ticket can't be handed back any more.");
       if (!this.move(o, ["ticketed"], "releasing", "guest handed the ticket back")) throw new Error("valid ticket on an order that isn't ticketed"); // undoes it
     });
     await this.advance(o.id);
+  }
+
+  // ---------- passing a ticket on ----------
+  private passable(t: TicketRow, o: OrderRow) {
+    const e = this.eventOf(o);
+    if (t.status !== "valid" || e.status !== "live" || e.ends_at <= this.now() || !["ticketed", "paid"].includes(o.status))
+      throw new Refusal("not_passable", "This ticket can't be passed on any more.");
+  }
+  /** The holder's phone offers the ticket to whoever gets the link. A new offer replaces the old one. */
+  async offerTicket(ticketId: string, p: PassCode): Promise<void> {
+    const { ticket: t, order: o } = this.ticket(ticketId);
+    if (!/^[0-9a-f]{64}$/.test(p.offer)) throw new Refusal("bad_request", "Please try again.", 400);
+    const sig = verifyPass(p, t.id, t.pubkey, this.now());
+    if (sig === "bad_signature") throw new Refusal("bad_signature", "Only the phone holding this ticket can pass it on.", 403);
+    if (sig === "stale") throw new Refusal("stale", "That request is out of date. Please try again.", 400);
+    this.passable(t, o);
+    this.db.prepare("insert into ticket_offers values (?,?,?) on conflict(ticket_id) do update set offer = excluded.offer, created_at = excluded.created_at").run(t.id, p.offer, this.now());
+    log.info("ticket_offered", { ticketId: t.id });
+  }
+  /** The new holder's phone takes the ticket with the code from the link and its own key. The old phone's QR stops working. */
+  async claimTicket(ticketId: string, token: string, pubkey: string): Promise<TicketRow> {
+    if (!/^[0-9a-f]{64}$/.test(pubkey)) throw new Refusal("bad_key", "Please reload the page and try again.", 400);
+    return tx(this.db, () => {
+      const { ticket: t, order: o } = this.ticket(ticketId);
+      if (t.pubkey === pubkey && t.pubkey !== o.pubkey) return t; // our own claim, answered before but the answer was lost
+      const offer = this.db.prepare("select offer from ticket_offers where ticket_id = ?").get(t.id) as { offer: string } | undefined;
+      if (!offer || !crypto.timingSafeEqual(Buffer.from(offerOf(token)), Buffer.from(offer.offer))) throw new Refusal("bad_link", "This link has already been used, or a newer one replaced it. Ask for a new link.", 403);
+      this.passable(t, o);
+      if (this.db.prepare("select 1 from tickets where pubkey = ? union select 1 from orders where pubkey = ?").get(pubkey, pubkey)) throw new Refusal("bad_key", "Please reload the page and try again.", 400);
+      this.db.prepare("update tickets set pubkey = ? where id = ? and status = 'valid'").run(pubkey, t.id);
+      this.db.prepare("delete from ticket_offers where ticket_id = ?").run(t.id);
+      log.info("ticket_passed", { ticketId: t.id });
+      return { ...t, pubkey };
+    });
   }
 
   // ---------- cancelling ----------
@@ -438,12 +567,90 @@ export class Kofa {
     const toRelease = tx(this.db, () => {
       this.db.prepare("update events set status = 'cancelled' where id = ?").run(eventId);
       const orders = this.db.prepare("select * from orders where event_id = ? and status in ('creating','waiting','ticketed')").all(eventId) as unknown as OrderRow[];
-      for (const o of orders) if (this.move(o, [o.status], "releasing", "event cancelled")) this.db.prepare("update tickets set status = 'returned' where order_id = ? and status = 'valid'").run(o.id);
+      for (const o of orders) if (this.move(o, [o.status], "releasing", "event cancelled")) this.db.prepare("update tickets set status = 'returned' where order_id = ? and status in ('valid','entry')").run(o.id);
       this.db.prepare("update tickets set status = 'refund_owed' where event_id = ? and status = 'valid'").run(eventId);
       return orders;
     });
     for (const o of toRelease) await this.advance(o.id);
     return toRelease.length;
+  }
+
+  // ---------- paying organizers ----------
+  /**
+   * What the organizer of this event can withdraw: money collected for it, less payouts that went out or may still
+   * go out (with room for their largest possible fee). Money still locked for guests isn't theirs yet.
+   */
+  payable(eventId: string): number {
+    const n = (sql: string) => Number((this.db.prepare(sql).get(eventId) as { n: number | null }).n ?? 0);
+    return n("select sum(amount) n from orders where event_id = ? and status = 'paid'")
+      - n("select sum(amount + iif(status = 'paid', fee, max_fee)) n from payouts where event_id = ? and status in ('sending','paid')");
+  }
+  payouts(eventId: string) {
+    return this.db.prepare("select * from payouts where event_id = ? order by created_at desc limit 100").all(eventId) as unknown as PayoutRow[];
+  }
+  /** Pays an invoice from the organizer's own wallet out of this event's money. Asking twice with one invoice pays once. */
+  async withdraw(eventId: string, invoice: string): Promise<PayoutRow> {
+    if (!this.payer) throw new Refusal("payouts_off", "Payouts are switched off on this site.", 503);
+    const i = await this.fiber.parseInvoice(invoice).catch((e) => {
+      if (e instanceof FiberRefused) throw new Refusal("bad_invoice", "That isn't a Fiber invoice. Copy it again from your wallet.", 400);
+      log.error("node_unreachable", e, { doing: "parse_invoice" });
+      throw new Refusal("node_offline", "Kofa's payment node is offline. Nothing was sent. Try again soon.", 503);
+    });
+    if (i.currency !== "Fibt") throw new Refusal("bad_invoice", "This site only pays testnet invoices.", 400);
+    const asset = this.eventById(eventId).asset;
+    if (assetOf(i.udt) !== asset) throw new Refusal("bad_invoice", `This event was paid in ${asset}. Make an invoice for ${asset}.`, 400);
+    if (!(i.amount > 0)) throw new Refusal("bad_invoice", "Make an invoice with an amount in it.", 400);
+    if (i.expiresAt - this.now() < PAYOUT_MIN_LIFE_MS) throw new Refusal("bad_invoice", "This invoice runs out in less than a minute. Make a new one.", 400);
+    const now = this.now(), maxFee = payoutFeeLimit(i.amount);
+    const row: PayoutRow = { id: id("pay"), event_id: eventId, hash: i.hash, invoice, amount: i.amount, max_fee: maxFee, fee: null, status: "sending", error: null, expires_at: i.expiresAt, created_at: now, updated_at: now };
+    // Saved before the node is asked to pay, so a lost answer is checked later and never paid twice.
+    const p = tx(this.db, () => {
+      const same = this.db.prepare("select * from payouts where hash = ?").get(i.hash) as unknown as PayoutRow | undefined;
+      if (same) {
+        if (same.event_id !== eventId) throw new Refusal("bad_invoice", "This invoice was already used. Make a new one.", 400);
+        return same;
+      }
+      if (this.db.prepare("select 1 from orders where hash = ?").get(i.hash)) throw new Refusal("bad_invoice", "This is an invoice for a ticket, not from your wallet.", 400);
+      const left = this.payable(eventId);
+      if (i.amount + maxFee > left) throw new Refusal("too_much", `That's more than this event has for you: ${left / 1e8} ${asset}, and up to ${maxFee / 1e8} ${asset} goes to network fees.`, 400);
+      this.db.prepare("insert into payouts values (:id,:event_id,:hash,:invoice,:amount,:max_fee,:fee,:status,:error,:expires_at,:created_at,:updated_at)").run({ ...row });
+      log.info("payout", { payoutId: row.id, eventId, amount: row.amount, status: "sending" });
+      return row;
+    });
+    await this.advancePayout(p.id);
+    return this.db.prepare("select * from payouts where id = ?").get(p.id) as unknown as PayoutRow;
+  }
+  private endPayout(p: PayoutRow, status: "paid" | "failed", fee: number | null, error: string | null) {
+    if (this.db.prepare("update payouts set status = ?, fee = ?, error = ?, updated_at = ? where id = ? and status = 'sending'").run(status, fee, error, this.now(), p.id).changes)
+      log.info("payout", { payoutId: p.id, eventId: p.event_id, amount: p.amount, status, fee, error });
+  }
+  async advancePayout(payoutId: string): Promise<void> {
+    const key = `payout:${payoutId}`;
+    if (this.busy.has(key) || !this.payer) return;
+    this.busy.add(key);
+    try {
+      const p = this.db.prepare("select * from payouts where id = ?").get(payoutId) as unknown as PayoutRow;
+      if (p.status !== "sending") return;
+      let seen = await this.payer.payment(p.hash);
+      if (!seen) {
+        // The node has never started it, so it is safe to (re)send. Past its time the node refuses it ("invoice is expired").
+        try {
+          await this.payer.pay(p.invoice, p.max_fee);
+        } catch (e) {
+          if (!(e instanceof FiberRefused)) throw e; // unknown: check again next time
+          // "already exists": it was sent after all (by us a moment ago, or another copy of the server). Read it below.
+          // Any other refusal is a failure only if the node really has no payment for it: then nothing can arrive.
+          if (!/already exists/i.test(e.message) && !(await this.payer.payment(p.hash))) return this.endPayout(p, "failed", null, e.message.replace(/^[\w_]+: /, ""));
+        }
+        seen = await this.payer.payment(p.hash);
+      }
+      if (seen?.status === "Success") this.endPayout(p, "paid", seen.fee, null);
+      else if (seen?.status === "Failed") this.endPayout(p, "failed", null, seen.error ?? "The payment didn't go through.");
+    } catch (err) {
+      log.error("payout_step", err, { payoutId });
+    } finally {
+      this.busy.delete(key);
+    }
   }
 
   // ---------- dashboard ----------
@@ -452,7 +659,10 @@ export class Kofa {
     const rows = this.db.prepare(`select status, count(*) count, sum(amount) amount, min(updated_at) since, max(pay_by) + ${LONGEST_LOCK_MS} endsBy from orders
       where event_id = ? and (status = 'lost' or (status in ('releasing','collecting') and updated_at < ?)) group by status order by status desc`).all(eventId, this.now() - STUCK_MS) as unknown as (Omit<Alert, "kind"> & { status: "releasing" | "collecting" | "lost" })[];
     const kind = { releasing: "refund_stuck", collecting: "collect_stuck", lost: "payment_lost" } as const;
-    return rows.map(({ status, ...r }) => ({ kind: kind[status], ...r }));
+    const out: Alert[] = rows.map(({ status, ...r }) => ({ kind: kind[status], ...r }));
+    const slow = this.db.prepare("select count(*) count, sum(amount) amount, min(created_at) since, max(expires_at) endsBy from payouts where event_id = ? and status = 'sending' and created_at < ?").get(eventId, this.now() - STUCK_MS) as unknown as Omit<Alert, "kind">;
+    if (slow.count) out.push({ kind: "payout_stuck", ...slow });
+    return out;
   }
   summary(e: EventRow) {
     const rows = this.db.prepare("select status, count(*) n, sum(amount) total from orders where event_id = ? group by status").all(e.id) as { status: OrderStatus; n: number; total: number }[];

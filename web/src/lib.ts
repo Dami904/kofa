@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toHex } from "../../shared/ticket.ts";
+import type { Asset } from "../../shared/asset.ts";
+export type { Asset };
+import type { DrawProof } from "../../shared/draw.ts";
 import { Wallet } from "./wallet.ts";
 
-export interface EventView { slug: string; title: string; description: string; venue: string; organizer: string; startsAt: number; endsAt: number; priceCkb: number; capacity: number; left: number; perDevice: number; mode: "door" | "now"; status: "live" | "cancelled"; listed: boolean }
+export interface EventView { slug: string; title: string; description: string; venue: string; organizer: string; startsAt: number; endsAt: number; priceCkb: number; capacity: number; left: number; perDevice: number; mode: "door" | "now"; status: "live" | "cancelled"; listed: boolean; asset?: Asset; drawAt?: number | null; draw?: { commit: string } | DrawProof }
 export type Payment = "creating" | "waiting" | "ticketed" | "collecting" | "releasing" | "paid" | "released" | "expired" | "lost";
 export interface OrderView { id: string; status: Payment; amountCkb: number; invoice: string | null; payBy: number; ticketId: string | null; demoWallet: boolean; event: EventView; now: number }
-export interface TicketView { id: string; check: string; status: "valid" | "used" | "returned" | "refund_owed" | "ended" | "given_back"; usedAt: number | null; payment: Payment; amountCkb: number; event: EventView; now: number }
+export interface TicketView { id: string; check: string; status: "valid" | "used" | "returned" | "refund_owed" | "ended" | "given_back" | "entry" | "not_picked"; usedAt: number | null; payment: Payment; amountCkb: number; event: EventView; now: number }
 export interface AdminView {
   event: EventView; hidden: boolean; sold: number; checkedIn: number; unpaidHolds: number; locked: number; collecting: number; paid: number; returned: number; lost: number; refundsOwed: number;
-  alerts: { kind: "refund_stuck" | "collect_stuck" | "payment_lost"; count: number; amount: number; since: number; endsBy: number }[];
+  alerts: { kind: "refund_stuck" | "collect_stuck" | "payment_lost" | "payout_stuck"; count: number; amount: number; since: number; endsBy: number }[];
   tickets: { id: string; status: TicketView["status"]; used_at: number | null; gate: string | null; created_at: number; payment: Payment }[];
   rejections: { gate: string; reason: string; at: number }[];
   gates: { id: string; label: string; revoked: number; created_at: number }[];
   node: { canReceive: number; held: number; spendable: number } | null;
+  payable?: number; payoutsOn?: boolean;
+  payouts?: PayoutView[];
 }
+export interface PayoutView { id: string; status: "sending" | "paid" | "failed"; amountCkb: number; feeCkb: number | null; error: string | null; createdAt: number }
 
 export interface Sums { sold: number; letIn: number; locked: number; pending: number; paid: number; returned: number; lost: number; refundsOwed: number }
-export interface RecordView { events: (Sums & { slug: string; title: string; mode: "door" | "now"; status: "live" | "cancelled"; startsAt: number })[]; totals: Sums; channels: string[] }
+export interface RecordView { totalsByAsset?: Record<Asset, Sums>; events: (Sums & { slug: string; title: string; asset?: Asset; mode: "door" | "now"; status: "live" | "cancelled"; startsAt: number })[]; totals: Sums; channels: string[] }
 
 /** `status` 0 means we got no clear answer: the request may or may not have gone through. */
 export class ApiError extends Error {
@@ -118,8 +124,10 @@ export const gateKey = () => read<string>("kofa.gate", "");
 export const saveGateKey = (k: string) => write("kofa.gate", k);
 
 // ---------- words ----------
-export const ckb = (n: number) => `${n.toLocaleString("en", { maximumFractionDigits: 8 })} CKB`;
-export const shannons = (n: number) => ckb(n / 100_000_000);
+/** An amount in whole coins: "5 CKB", "2.5 RUSD". Older servers don't say the coin, so CKB is the default. */
+export const ckb = (n: number, asset: Asset = "CKB") => `${n.toLocaleString("en", { maximumFractionDigits: 8 })} ${asset}`;
+/** An amount in base units (8 decimals for both coins). */
+export const shannons = (n: number, asset: Asset = "CKB") => ckb(n / 100_000_000, asset);
 const f = (o: Intl.DateTimeFormatOptions) => (t: number) => new Intl.DateTimeFormat(undefined, o).format(t);
 export const day = f({ weekday: "short", day: "numeric", month: "short" });
 export const time = f({ hour: "numeric", minute: "2-digit" });

@@ -82,6 +82,15 @@ This is **pay at the door**, the main mode.
 | Guest never comes | Guest, 2 hours after the event |
 | Kofa or the organizer disappears | Guest, when the lock runs out (14 days at most) |
 
+More built on the same lock:
+
+- **Get paid.** Organizers withdraw collected money to their own Fiber wallet from the dashboard.
+- **Stablecoin prices.** Price an event in RUSD, a US-dollar stablecoin on Fiber, instead of CKB.
+- **Pass it on.** A guest who can't go sends their ticket to someone they choose. It moves to the new phone, and the old QR stops working.
+- **Fair draws.** For events more people want than can fit: everyone locks the price, seats are picked at random, the rest get their money back at once. Anyone can check the draw from the event page.
+- **Offline gate.** If the venue's signal drops, the scanner checks tickets on the phone and sends the check-ins later.
+- **Alerts.** The server posts to a Discord or Slack channel when money is stuck or the payment node is down.
+
 Organizers who need money up front can choose **Pay now**. There the server makes the secret and collects as soon as the ticket is saved, so refunds are up to the organizer. The event page always says which one it is.
 
 **Why Fiber?** This needs a payment that can be locked for days, opened by one secret, cost almost nothing, and confirm while a queue waits. Fiber's hold invoices do that. Ordinary transfers can't be locked, and card refunds need someone to approve them.
@@ -108,7 +117,7 @@ The tests use a fake Fiber node that can go offline or lose answers. To run the 
 1. Unpack the [Fiber v0.10.1](https://github.com/nervosnetwork/fiber/releases/tag/v0.10.1) Windows release into `fiber/bin`, so `fiber/bin/fnn.exe` and `fiber/bin/config` exist. On another system, set `FIBER_BIN` to your `fnn` ([settings](docs/HOSTING.md#settings)).
 2. Run `pnpm live:tokens`, then `pnpm live:node:organizer` and `pnpm live:node:guest` in two terminals.
 3. Send test CKB from [the faucet](https://faucet.nervos.org) to the addresses `pnpm live:addresses` prints: at least 599 to the guest and 200 to the organizer. Then run `pnpm live:channel` and leave it until it says `channel_ready`, a few minutes.
-4. `pnpm build`, `pnpm server`, and open http://127.0.0.1:8787. `pnpm live:e2e` repeats the proof above.
+4. `pnpm build`, `pnpm server`, and open http://127.0.0.1:8787. `pnpm live:e2e` repeats the proof above, ending with a real withdrawal. `pnpm live:payout` measures how payouts behave (testnet, local nodes only).
 
 Putting it online, and every setting: [hosting](docs/HOSTING.md).
 
@@ -119,13 +128,14 @@ Putting it online, and every setting: [hosting](docs/HOSTING.md).
 | `test/core.test.ts` | Seats, locks, the gate, returns, crashes and lost answers, including 40 random nights with a failing node |
 | `test/wallet.test.ts`, `test/qr.test.ts` | The ticket key is saved before any order; the scanner reads blurry, dark and tilted codes |
 | `test/node.test.ts`, `test/channel.test.ts`, `test/rpc.test.ts`, `test/site.test.ts` | Unclear answers are never taken as failure; the channel is never opened twice; page security |
-| `pnpm test:guards` | 53 safety checks, each removed in turn. Every time, a test fails |
+| `pnpm test:guards` | 95 safety checks, each removed in turn. Every time, a test fails |
 
 ## Decisions worth knowing
 
 - **Only the organizer's node decides.** No ticket exists until it says the money is locked. The guest's screen is never believed.
 - **A timeout means "unknown", not "failed".** Orders are saved before the node is called and checked every second until there is a clear answer.
-- **The server can't spend.** Its token can make, collect and cancel invoices, and nothing else. It tests this at start and won't run with a stronger one.
+- **The server's everyday key can't spend.** It can make, collect and cancel invoices, and nothing else; the server tests this at start and won't run with a stronger one.
+- **Payouts have their own key and their own rules.** An organizer withdraws by pasting an invoice from their Fiber wallet. Each event can send only money already collected for it. Each invoice is paid once, saved before the node is asked, and a lost answer is checked, never resent blind.
 - **The QR changes every 30 seconds and is signed by the phone**, so screenshots stop working.
 - **Gate links only let people in.** Staff can't see sales or cancel anything.
 
@@ -143,7 +153,7 @@ Putting it online, and every setting: [hosting](docs/HOSTING.md).
 - **Guests need a Fiber wallet** outside this demo. This is the biggest thing in the way of real use.
 - **Pay at the door works up to 12 days ahead**, because a Fiber lock lasts 14 days at most.
 - **No-shows cost the organizer the sale.** That is the trade for guests trusting them.
-- **One organizer node per server, and no withdraw button yet.** To hold their own money, organizers run their own copy. Payouts to an organizer's own wallet come next, then stablecoin prices.
+- **One organizer node per server.** Organizers withdraw to their own Fiber wallet from the dashboard, but until then the money sits in the node of the site that sold the ticket. To hold it themselves from the start, organizers run their own copy.
 - **Not tested yet** on many real phone cameras, or with locks held for a full 12 days (two are running).
 
 More: [limitations](docs/LIMITATIONS.md) · [threat model](docs/THREAT_MODEL.md) · [what we measured about Fiber](docs/API_NOTES.md)

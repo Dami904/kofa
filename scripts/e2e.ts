@@ -58,4 +58,21 @@ expect((await scan(back.gate, gateCode(h.ticketId, h.k.signKey, h.k.secret, Date
 const now = await make("now"); await buy(now.slug);
 await until("pay now settled", async () => (await bal()).organizerCkb === after.organizerCkb + 5);
 await show("pay-now ticket bought");
+// The organizer withdraws the scanned ticket's 5 CKB to an invoice from another wallet (here the guest node).
+const { rpc, URLS } = await import("./rpc.mjs");
+const admin = await api("GET", `/events/${door.slug}/admin`, undefined, { "x-admin-key": door.adminKey });
+console.log("payable after the scan:", admin.payable);
+expect(admin.payable === 500_000_000, "the scanned ticket should be payable");
+const inv = await rpc(URLS.guest, "new_invoice", { amount: "0x" + (400_000_000).toString(16), currency: "Fibt", description: "kofa e2e payout", expiry: "0xe10" });
+const p0 = await api("POST", `/events/${door.slug}/payouts`, { invoice: inv.invoice_address }, { "x-admin-key": door.adminKey });
+console.log("payout:", p0.status ?? p0.payout?.status);
+const paid = await until("payout paid", async () => {
+  const a = await api("GET", `/events/${door.slug}/admin`, undefined, { "x-admin-key": door.adminKey });
+  return a.payouts.find((x: { status: string }) => x.status === "paid") ?? false;
+}, 60_000);
+console.log("payout paid, fee", paid.feeCkb, "CKB");
+const twice = await api("POST", `/events/${door.slug}/payouts`, { invoice: inv.invoice_address }, { "x-admin-key": door.adminKey });
+const all = (await api("GET", `/events/${door.slug}/admin`, undefined, { "x-admin-key": door.adminKey })).payouts;
+console.log("same invoice again gives the same payout:", twice.id === p0.id, "| payouts:", all.length);
+expect(twice.id === p0.id && all.length === 1, "the same invoice must never pay twice");
 console.log("PASS end to end on Fiber testnet");

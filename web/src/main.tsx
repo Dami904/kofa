@@ -8,7 +8,7 @@ import { Home } from "./home.tsx";
 import { HowPage } from "./how.tsx";
 import { ManagePage, NewEventPage } from "./organize.tsx";
 import { RecordPage } from "./record.tsx";
-import { TicketPage, TicketsPage } from "./ticket.tsx";
+import { ClaimPage, TicketPage, TicketsPage } from "./ticket.tsx";
 import { Footer, Header, Problem } from "./ui.tsx";
 
 function page(path: string): [ReactElement, string, boolean?] {
@@ -17,6 +17,7 @@ function page(path: string): [ReactElement, string, boolean?] {
   if (a === "e" && b) return [<EventPage key={b} slug={b} />, "Event"];
   if (a === "pay" && b) return [<PayPage key={b} id={b} />, "Pay"];
   if (a === "t" && b) return [<TicketPage key={b} id={b} />, "Your ticket"];
+  if (a === "claim" && b) return [<ClaimPage key={b} id={b} />, "A ticket for you"];
   if (a === "tickets") return [<TicketsPage />, "My tickets"];
   if (a === "gate") return [<GatePage />, "Gate scanner", true];
   if (a === "new") return [<NewEventPage />, "Sell tickets"];

@@ -57,7 +57,7 @@ export function EventCard({ e }: { e: EventView }) {
     <Link href={`/e/${e.slug}`} className="event-card">
       <span className="event-top"><span className="when"><b>{d.getDate()}</b>{d.toLocaleDateString(undefined, { month: "short" })}</span><span className={`tag m-${e.mode}`}>{e.mode === "door" ? "Pay at the door" : "Pay now"}</span></span>
       <span className="event-body"><strong>{e.title}</strong><span>{e.venue}</span><span>{day(e.startsAt)}, {time(e.startsAt)}</span></span>
-      <span className="event-foot"><b>{ckb(e.priceCkb)}</b><span>{e.left ? `${e.left} left` : "Sold out"}</span></span>
+      <span className="event-foot"><b>{ckb(e.priceCkb, e.asset)}</b><span>{e.left ? `${e.left} left` : "Sold out"}</span></span>
     </Link>
   );
 }

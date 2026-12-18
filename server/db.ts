@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import type { Asset } from "../shared/asset.ts";
 
 export type PayMode = "door" | "now";
 export interface EventRow {
@@ -7,6 +8,10 @@ export interface EventRow {
   mode: PayMode; status: "live" | "cancelled"; admin_hash: string; created_at: number;
   /** 1 = on the home page. 0 = only people with the link. -1 = taken off by whoever runs the site; the organizer can't undo that. */
   listed: number;
+  /** What the ticket is priced and paid in. */
+  asset: Asset;
+  /** Fair draw: when entries close. The seed stays private until the draw; `draw_block` is the CKB block mixed in. */
+  draw_at: number | null; draw_seed: string | null; draw_block: string | null; draw_entries: string | null; drawn_at: number | null;
 }
 /**
  * creating   saved here, invoice not confirmed on the node yet
@@ -21,9 +26,14 @@ export interface OrderRow {
   id: string; event_id: string; hash: string; pubkey: string; device: string; mode: PayMode; amount: number;
   secret: string | null; invoice: string | null; status: OrderStatus; pay_by: number; lock_ms: number; created_at: number; updated_at: number;
 }
-export type TicketStatus = "valid" | "used" | "returned" | "refund_owed" | "ended" | "given_back";
+/** entry: in a draw that hasn't run yet. not_picked: lost the draw, money returned. */
+export type TicketStatus = "valid" | "used" | "returned" | "refund_owed" | "ended" | "given_back" | "entry" | "not_picked";
 export interface TicketRow { id: string; event_id: string; order_id: string; pubkey: string; status: TicketStatus; used_at: number | null; gate: string | null; created_at: number }
 export interface GateKeyRow { id: string; event_id: string; label: string; key_hash: string; revoked: number; created_at: number }
+
+/** sending: saved, maybe sent, not confirmed. paid and failed are final; failed money is available again. */
+export type PayoutStatus = "sending" | "paid" | "failed";
+export interface PayoutRow { id: string; event_id: string; hash: string; invoice: string; amount: number; max_fee: number; fee: number | null; status: PayoutStatus; error: string | null; expires_at: number; created_at: number; updated_at: number }
 
 export type Db = DatabaseSync;
 export function openDb(file: string): Db {
@@ -44,16 +54,25 @@ export function openDb(file: string): Db {
       id text primary key, event_id text not null references events(id), order_id text unique not null references orders(id), pubkey text not null,
       status text not null, used_at integer, gate text, created_at integer not null) strict;
     create index if not exists tickets_event on tickets(event_id);
+    -- One open offer per ticket: the fingerprint of the code in the link that passes it on. Never the code itself.
+    create table if not exists ticket_offers (ticket_id text primary key references tickets(id), offer text not null, created_at integer not null) strict;
     create table if not exists gate_keys (
       id text primary key, event_id text not null references events(id), label text not null, key_hash text unique not null, revoked integer not null, created_at integer not null) strict;
     create table if not exists scan_attempts (id text primary key, ticket_id text not null, gate_id text not null, at integer not null) strict;
     create table if not exists rejections (id integer primary key, event_id text not null, gate text not null, reason text not null, at integer not null) strict;
+    create table if not exists payouts (
+      id text primary key, event_id text not null references events(id), hash text unique not null, invoice text not null, amount integer not null check (amount > 0),
+      max_fee integer not null, fee integer, status text not null, error text, expires_at integer not null, created_at integer not null, updated_at integer not null) strict;
+    create index if not exists payouts_status on payouts(status);
     create table if not exists history (id integer primary key, order_id text not null, status text not null, note text not null, at integer not null) strict;
   `);
   // Added later: databases made before this keep their events, all public.
   // Checked inside one locked step: the server and `deploy:hide` may open an old database at the same moment.
   tx(db, () => {
     if (!db.prepare("select 1 from pragma_table_info('events') where name = 'listed'").get()) db.exec("alter table events add column listed integer not null default 1");
+    if (!db.prepare("select 1 from pragma_table_info('events') where name = 'asset'").get()) db.exec("alter table events add column asset text not null default 'CKB' check (asset in ('CKB','RUSD'))");
+    if (!db.prepare("select 1 from pragma_table_info('events') where name = 'draw_at'").get())
+      db.exec("alter table events add column draw_at integer; alter table events add column draw_seed text; alter table events add column draw_block text; alter table events add column draw_entries text; alter table events add column drawn_at integer;");
   });
   return db;
 }

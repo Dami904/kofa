@@ -26,6 +26,7 @@
     "live:timeout": "node scripts/spike-timeout.mjs",
     "live:days": "node scripts/spike-days.mjs",
     "live:probe": "node scripts/probe.mjs",
+    "live:payout": "node scripts/spike-payout.mjs",
     "live:e2e": "node scripts/e2e.ts"
   },
   "dependencies": {

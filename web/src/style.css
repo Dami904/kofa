@@ -475,3 +475,16 @@ input:focus, textarea:focus { border-color: var(--indigo); outline: none; }
 .notice { box-shadow: var(--shadow); }
 .lost .door b { font-size: 13px; }
 .paste .btn:not(:disabled) { background: var(--lock); color: var(--deep); border-color: var(--lock); }
+
+/* Get paid */
+.getpaid-head { display: flex; gap: 20px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.getpaid-head > div:first-child { flex: 1 1 320px; }
+.getpaid-head .tile { min-width: 220px; box-shadow: none; }
+.payout-form { display: grid; gap: 6px; margin: 16px 0 4px; }
+.payout-form label { font-weight: 600; }
+.payout-form .row { flex-wrap: nowrap; }
+.payout-form input { flex: 1; min-width: 0; font-size: 14px; }
+@media (max-width: 640px) { .payout-form .row { flex-wrap: wrap; } .payout-form .btn { width: 100%; } }
+.price-in { display: flex; gap: 6px; }
+.price-in input { flex: 1; min-width: 0; }
+.price-in select { flex: 0 0 auto; width: auto; }

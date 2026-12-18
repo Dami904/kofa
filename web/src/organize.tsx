@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, ApiError, ckb, errorText, go, myEvents, plural, saveEvent, shannons, takeHash, timeSec, usePoll, when, day, type AdminView, type EventView } from "./lib.ts";
+import { api, ApiError, ckb, errorText, go, myEvents, plural, saveEvent, shannons, takeHash, timeSec, usePoll, when, day, type AdminView, type Asset, type EventView, type PayoutView } from "./lib.ts";
 import { modeWords } from "./buy.tsx";
 import { newKey, outcome } from "./wallet.ts";
 
@@ -10,7 +10,7 @@ const local = (t: number) => { const d = new Date(t - new Date(t).getTimezoneOff
 const tomorrowAt = (h: number) => { const d = new Date(Date.now() + DAY); d.setHours(h, 0, 0, 0); return d.getTime(); };
 
 export function NewEventPage() {
-  const [f, setF] = useState({ title: "", organizer: "", venue: "", description: "", startsAt: local(tomorrowAt(18)), endsAt: local(tomorrowAt(22)), priceCkb: "5", capacity: "50", perDevice: "2", mode: "door" as "door" | "now", listed: true });
+  const [f, setF] = useState({ title: "", organizer: "", venue: "", description: "", startsAt: local(tomorrowAt(18)), endsAt: local(tomorrowAt(22)), priceCkb: "5", capacity: "50", perDevice: "2", mode: "door" as "door" | "now", listed: true, asset: "CKB" as Asset, draw: false, drawAt: local(tomorrowAt(12)) });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   // Made once per visit to this form: pressing Create again after a lost answer finds the same event.
@@ -24,7 +24,7 @@ export function NewEventPage() {
     if (!(end > start)) return setProblem("The event must end after it starts.");
     setBusy(true);
     try {
-      const r = await api<{ event: EventView; adminKey: string }>("/events", { body: { ...f, adminKey, startsAt: start, endsAt: end, priceCkb: Number(f.priceCkb), capacity: Number(f.capacity), perDevice: Number(f.perDevice) } });
+      const r = await api<{ event: EventView; adminKey: string }>("/events", { body: { ...f, draw: undefined, drawAt: f.draw && f.mode === "door" ? new Date(f.drawAt).getTime() : undefined, adminKey, startsAt: start, endsAt: end, priceCkb: Number(f.priceCkb), capacity: Number(f.capacity), perDevice: Number(f.perDevice) } });
       saveEvent({ slug: r.event.slug, title: r.event.title, key: r.adminKey });
       go(`/manage/${r.event.slug}?new=1#${r.adminKey}`);
     } catch (err) {
@@ -48,10 +48,11 @@ export function NewEventPage() {
         </fieldset>
         <fieldset><legend>Tickets</legend>
           <div className="three">
-            <label>Price, CKB<input type="number" required min="0.01" step="0.01" max="100000" value={f.priceCkb} onChange={set("priceCkb")} /></label>
+            <label>Price<span className="price-in"><input type="number" required min="0.01" step="0.01" max="100000" value={f.priceCkb} onChange={set("priceCkb")} /><select aria-label="Coin" value={f.asset} onChange={(x) => setF({ ...f, asset: x.target.value as Asset })}><option value="CKB">CKB</option><option value="RUSD">RUSD (US dollar)</option></select></span></label>
             <label>How many<input type="number" required min="1" max="10000" value={f.capacity} onChange={set("capacity")} /></label>
             <label>Most per phone<input type="number" required min="1" max="10" value={f.perDevice} onChange={set("perDevice")} /></label>
           </div>
+          {f.asset === "RUSD" && <p className="fine">RUSD is a stablecoin worth one US dollar, so your price doesn't move with CKB. Guests need RUSD in a Fiber wallet. The test wallet pays RUSD only once Kofa's RUSD channel is open.</p>}
         </fieldset>
         <fieldset><legend>When do you get paid?</legend>
           <div className="choices">
@@ -59,6 +60,8 @@ export function NewEventPage() {
               <label key={m} className={`choice ${f.mode === m ? "on" : ""}`}><input type="radio" name="mode" checked={f.mode === m} onChange={() => setF({ ...f, mode: m })} /><b>{modeWords(m).name}{m === "door" && <span className="tag m-door">Recommended</span>}</b><span>{m === "door" ? "Paid as each guest is scanned in. Guests trust it more. No-shows and cancellations cost you nothing to refund. Events must end within 12 days." : "Paid the moment each ticket is bought. Cancelling means refunding guests yourself."}</span></label>
             ))}
           </div>
+          {f.mode === "door" && <label className="tick"><input type="checkbox" checked={f.draw} onChange={(x) => setF({ ...f, draw: x.target.checked })} /><span>Fair draw for the seats<small>For events more people want than can fit. People enter by locking the price; at the draw time seats are picked at random, and everyone else gets their money back at once. Anyone can check the draw.</small></span></label>}
+          {f.mode === "door" && f.draw && <label>Draw time (entries close)<input type="datetime-local" required value={f.drawAt} onChange={set("drawAt")} /></label>}
           {tooFar && <Notice kind="bad">Pay at the door works for events ending within 12 days. Choose Pay now, or come back closer to the date.</Notice>}
         </fieldset>
         <fieldset><legend>Who can find it?</legend>
@@ -70,7 +73,7 @@ export function NewEventPage() {
       </form>
       <aside className="preview" aria-label="Preview">
         <p className="fine">How guests will see it</p>
-        <div className="stub big"><span className="stub-date"><b>{isNaN(start) ? "–" : new Date(start).getDate()}</b>{isNaN(start) ? "" : new Date(start).toLocaleDateString(undefined, { month: "short" })}</span><span className="stub-main"><strong>{f.title || "Your event"}</strong><span>{f.venue || "Venue"}</span><span>{isNaN(start) ? "" : day(start)}</span></span><span className="stub-price"><b>{ckb(Number(f.priceCkb) || 0)}</b><span>{f.capacity} left</span></span></div>
+        <div className="stub big"><span className="stub-date"><b>{isNaN(start) ? "–" : new Date(start).getDate()}</b>{isNaN(start) ? "" : new Date(start).toLocaleDateString(undefined, { month: "short" })}</span><span className="stub-main"><strong>{f.title || "Your event"}</strong><span>{f.venue || "Venue"}</span><span>{isNaN(start) ? "" : day(start)}</span></span><span className="stub-price"><b>{ckb(Number(f.priceCkb) || 0, f.asset)}</b><span>{f.capacity} left</span></span></div>
         <p className="howpay"><strong>{modeWords(f.mode).name}</strong>{modeWords(f.mode).short}</p>
         {runs.length > 0 && <div className="runs"><p className="fine">Events you run from this browser</p>{runs.map((r) => <Link key={r.slug} href={`/manage/${r.slug}#${r.key}`}>{r.title}</Link>)}</div>}
       </aside>
@@ -79,12 +82,13 @@ export function NewEventPage() {
   );
 }
 
-const ALERT: Record<AdminView["alerts"][number]["kind"], (a: AdminView["alerts"][number]) => [string, string]> = {
-  refund_stuck: (a) => [`${plural(a.count, "refund")} not through yet`, `${shannons(a.amount)} should be back with guests, but the payment node hasn't confirmed it. We keep trying. At the latest it returns by itself on ${day(a.endsBy)}.`],
-  collect_stuck: (a) => [`${plural(a.count, "payment")} not collected yet`, `${shannons(a.amount)} from guests already let in. We keep trying while the payment node is unreachable.`],
-  payment_lost: (a) => [`${plural(a.count, "payment")} lost`, `${shannons(a.amount)} from guests who were let in can no longer be collected. Their lock ran out while the payment node was unreachable.`],
+const ALERT: Record<AdminView["alerts"][number]["kind"], (a: AdminView["alerts"][number], c: Asset) => [string, string]> = {
+  refund_stuck: (a, c) => [`${plural(a.count, "refund")} not through yet`, `${shannons(a.amount, c)} should be back with guests, but the payment node hasn't confirmed it. We keep trying. At the latest it returns by itself on ${day(a.endsBy)}.`],
+  collect_stuck: (a, c) => [`${plural(a.count, "payment")} not collected yet`, `${shannons(a.amount, c)} from guests already let in. We keep trying while the payment node is unreachable.`],
+  payout_stuck: (a, c) => [`${plural(a.count, "payout")} not through yet`, `${shannons(a.amount, c)} is on its way to your wallet, but the payment node hasn't confirmed it. It's held back from your balance until it does, and we keep checking.`],
+  payment_lost: (a, c) => [`${plural(a.count, "payment")} lost`, `${shannons(a.amount, c)} from guests who were let in can no longer be collected. Their lock ran out while the payment node was unreachable.`],
 };
-const TICKET: Record<string, string> = { valid: "Not here yet", used: "Checked in", returned: "Returned", ended: "No-show, returned", given_back: "Handed back", refund_owed: "Refund owed" };
+const TICKET: Record<string, string> = { valid: "Not here yet", used: "Checked in", returned: "Returned", ended: "No-show, returned", given_back: "Handed back", refund_owed: "Refund owed", entry: "In the draw", not_picked: "Not picked, returned" };
 const REASON: Record<string, string> = { not_a_ticket: "Not a Kofa code", unknown_ticket: "Unknown ticket", other_event: "Other event", bad_signature: "Fake or copied QR", already_used: "Already used", stale: "Old screenshot", no_secret: "Missing payment", wrong_secret: "Wrong payment", lock_gone: "Payment gone", returned: "Cancelled ticket", ended: "Event over", refund_owed: "Cancelled ticket" };
 
 export function ManagePage({ slug }: { slug: string }) {
@@ -126,16 +130,18 @@ export function ManagePage({ slug }: { slug: string }) {
       {fresh && <Notice kind="good" title="Your event is live. Save this private link." action={<Copy text={link}>Copy private link</Copy>}>It is the only way back to this page. Anyone with it can cancel the event, so keep it to yourself.</Notice>}
       {error && <Notice kind="bad">Couldn't refresh: {error.message}</Notice>}
       {problem && <Notice kind="bad">{problem}</Notice>}
-      {d.alerts.map((a) => { const [t, x] = ALERT[a.kind](a); return <Notice key={a.kind} kind="bad" title={t}>{x}</Notice>; })}
+      {d.alerts.map((a) => { const [t, x] = ALERT[a.kind](a, e.asset ?? "CKB"); return <Notice key={a.kind} kind="bad" title={t}>{x}</Notice>; })}
       {!d.node && <Notice kind="bad" title="The payment node isn't answering">Ticket sales are paused. Guests can still come in, and their payments are collected once it's back.</Notice>}
 
       <div className="tiles">
         <div className="tile"><span>Sold</span><b>{d.sold}<small> / {e.capacity}</small></b><em>{d.unpaidHolds ? `${d.unpaidHolds} paying now` : " "}</em></div>
         <div className="tile"><span>Checked in</span><b>{d.checkedIn}</b><em>{d.sold ? Math.round((d.checkedIn / d.sold) * 100) : 0}% of sold</em></div>
-        <div className="tile lk"><span>Locked, guests' money</span><b>{shannons(d.locked)}</b><em>Yours when they're scanned</em></div>
-        <div className="tile ok"><span>Paid</span><b>{shannons(d.paid + d.collecting)}</b><em>{d.collecting ? `${shannons(d.collecting)} arriving` : e.mode === "door" ? "From guests let in" : "As tickets sell"}</em></div>
+        <div className="tile lk"><span>Locked, guests' money</span><b>{shannons(d.locked, e.asset)}</b><em>Yours when they're scanned</em></div>
+        <div className="tile ok"><span>Paid</span><b>{shannons(d.paid + d.collecting, e.asset)}</b><em>{d.collecting ? `${shannons(d.collecting, e.asset)} arriving` : e.mode === "door" ? "From guests let in" : "As tickets sell"}</em></div>
         <div className="tile"><span>Returned</span><b>{d.returned}</b><em>{d.refundsOwed ? `${d.refundsOwed} refunds you owe` : "tickets"}</em></div>
       </div>
+
+      <GetPaid slug={slug} d={d} act={act} h={h} />
 
       <div className="cols">
         <section className="panel">
@@ -171,8 +177,36 @@ export function ManagePage({ slug }: { slug: string }) {
           {!confirm ? <button className="btn bad" onClick={() => setConfirm(true)}>Cancel event…</button> : <p className="row"><button className="btn bad" onClick={() => act(() => api(`/events/${slug}/cancel`, { body: {}, headers: h }))}>Yes, cancel {e.title}</button><button className="btn line" onClick={() => setConfirm(false)}>Keep it</button></p>}
         </section>
       )}
-      <p className="fine">Kofa's payment node can take {d.node ? shannons(d.node.canReceive) : "?"} more in payments right now.</p>
+      <p className="fine">Kofa's payment node can take {d.node ? shannons(d.node.canReceive, e.asset) : "?"} more in payments right now.</p>
       </div>
     </main>
+  );
+}
+
+const PAYOUT: Record<PayoutView["status"], string> = { sending: "On its way", paid: "Sent", failed: "Didn't go through" };
+/** Withdraw collected money to the organizer's own Fiber wallet by pasting an invoice from it. */
+function GetPaid({ slug, d, act, h }: { slug: string; d: AdminView; act: (fn: () => Promise<unknown>) => Promise<void>; h: Record<string, string> }) {
+  const [invoice, setInvoice] = useState("");
+  const payable = d.payable ?? 0, list = d.payouts ?? [];
+  const send = (x: FormEvent) => {
+    x.preventDefault();
+    // Sending the same invoice again is safe: the server pays each invoice once.
+    void act(async () => { await api(`/events/${slug}/payouts`, { body: { invoice: invoice.trim() }, headers: h }); setInvoice(""); });
+  };
+  return (
+    <section className="panel getpaid">
+      <div className="getpaid-head">
+        <div><h2>Get paid</h2><p className="muted">Send what you've collected to your own Fiber wallet. Money still locked for guests becomes yours when they're scanned.</p></div>
+        <div className="tile ok"><span>Ready to send</span><b>{shannons(payable, d.event.asset)}</b><em>Network fee comes out of this</em></div>
+      </div>
+      {d.payoutsOn === false ? <p className="muted">Payouts are switched off on this copy of Kofa.</p> : payable <= 0 ? <p className="muted">Nothing to send yet. {d.event.mode === "door" ? "Money arrives as guests are scanned in." : "Money arrives as tickets sell."}</p> : (
+        <form className="payout-form" onSubmit={send}>
+          <label htmlFor="payout-invoice">Invoice from your wallet</label>
+          <p className="fine">In your Fiber wallet, make an invoice (receive) for at most {ckb(Math.floor(Math.max(0, payable - Math.max(Math.ceil(payable * 0.005), 1_000_000)) / 1e6) / 100, d.event.asset)}, then paste it here.</p>
+          <div className="row"><input id="payout-invoice" className="mono" required minLength={10} placeholder="fibt1…" value={invoice} onChange={(x) => setInvoice(x.target.value)} /><button className="btn go">Send to my wallet</button></div>
+        </form>
+      )}
+      {list.length > 0 && <ul className="list">{list.map((p) => <li key={p.id}><span>{ckb(p.amountCkb, d.event.asset)} · <span className={`pill ${p.status === "paid" ? "paid" : p.status === "failed" ? "lost" : "collecting"}`}>{PAYOUT[p.status]}</span>{p.error ? ` · ${p.error}` : ""}</span><small>{p.feeCkb ? `fee ${ckb(p.feeCkb, d.event.asset)} · ` : ""}{timeSec(p.createdAt)}</small></li>)}</ul>}
+    </section>
   );
 }

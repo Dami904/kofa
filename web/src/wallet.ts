@@ -2,7 +2,11 @@
 // so a lost connection or a closed tab can never leave a payment without its ticket.
 import { fromB64, gateCode, ticketCheck, ticketKeys, toB64 } from "../../shared/ticket.ts";
 
-export interface Held { seed: string; slug: string; title: string; mode: "door" | "now"; at: number; orderId?: string; ticketId?: string }
+/**
+ * `seed` makes this phone's signing key, and the payment secret too, unless the ticket was passed to us:
+ * then `secret` is the one that came in the link (pay at the door only).
+ */
+export interface Held { seed: string; secret?: string; claim?: string; slug: string; title: string; mode: "door" | "now"; at: number; orderId?: string; ticketId?: string }
 type Store = Pick<Storage, "getItem" | "setItem">;
 const KEY = "kofa.tickets";
 
@@ -31,6 +35,8 @@ export class Wallet {
     this.save([h, ...this.all()]);
     return h;
   }
+  /** A ticket passed to this phone, saved before we claim it. */
+  add(h: Held) { this.save([h, ...this.all()]); }
   update(seed: string, change: Partial<Held>) {
     this.save(this.all().map((h) => (h.seed === seed ? { ...h, ...change } : h)));
   }
@@ -80,5 +86,5 @@ export const orderKeys = (h: Held) => {
 };
 export const liveCode = (h: Held, now: number) => {
   const k = ticketKeys(fromB64(h.seed));
-  return gateCode(h.ticketId!, k.signKey, h.mode === "door" ? k.secret : null, now);
+  return gateCode(h.ticketId!, k.signKey, h.mode === "door" ? (h.secret ? fromB64(h.secret) : k.secret) : null, now);
 };

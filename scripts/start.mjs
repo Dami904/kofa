@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { hostedDiskProblem } from "./channel-step.ts";
-import { ensureChannel } from "./channel.mjs";
+import { ensureChannel, ensurePublicChannel } from "./channel.mjs";
 import { peerId, rpc, sleep, URLS } from "./rpc.mjs";
 import { mint, RIGHTS } from "./tokens.mjs";
 
@@ -72,9 +72,11 @@ try {
     // Limited tokens, made fresh from the signing keys on the volume. Only the server process gets them.
     ORGANIZER_TOKEN: mint("organizer", RIGHTS.organizer),
     GUEST_TOKEN: mint("guest", RIGHTS.guest),
+    PAYOUT_TOKEN: mint("payout", RIGHTS.payout),
     ORGANIZER_P2P: `/ip4/127.0.0.1/tcp/8228/p2p/${peerId(org.pubkey)}`,
   });
   void ensureChannel(say);
+  void ensurePublicChannel(say);
 } catch (e) {
   console.error(JSON.stringify({ at: new Date().toISOString(), level: "error", what: "start_failed", error: String(e) }));
   await stop(1);

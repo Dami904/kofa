@@ -1,14 +1,19 @@
 # What Kofa doesn't do yet
 
 ## Not built
-- **Alerts.** Nothing tells us if the hosted copy stops or the channel fails to open; you have to read its log.
-- **High availability.** One container, one disk. A redeploy or crash takes the site down for about a minute; money is not affected, scans wait.
-- **Offline gate.** The scanner needs to reach our server. If only the payment node is down, guests still get in and the money is collected later.
-- **Withdrawals.** Ticket money collects in the organizer node of the Kofa site that sold the ticket. There is no button yet that sends an organizer their share.
-- **Stablecoin prices.** Tickets are priced in CKB, whose value moves.
-- **Fair draws, passing a ticket to a chosen person.**
+- **High availability.** One container, one disk. A redeploy or crash takes the site down for about a minute; money is not affected, scans wait (or, at the gate, are checked offline).
+- **Payouts to a plain CKB address.** Organizers withdraw to a Fiber wallet only.
 
 ## Built, with limits
+- **Alerts reach a chat only if `ALERT_WEBHOOK_URL` is set** (Discord or Slack), and only while the server runs. If the whole server is down, the scheduled GitHub check (every 30 minutes) fails and GitHub emails the repo owner (GitHub pauses scheduled checks after 60 days without commits). Only "node down" gets a follow-up when it's fixed; money alerts just stop. A restart repeats open alerts once. Events that ended more than 15 days ago are not watched.
+- **The offline gate trusts its own list.** It can let a ticket in twice if two gates are offline at once, or if the guest hands the ticket back from their phone while the gate is offline. Both show up when the gate is back online, and only for check-ins made offline. A gate keeps its list for 12 hours and the server takes offline check-ins up to 6 hours old.
+- **The offline list shows a gate how many tickets exist** and which were used, as fingerprints. Nothing about guests or money.
+- **RUSD prices need RUSD channels.** RUSD is Stable++'s US-dollar stablecoin on Fiber testnet. Its test coins come from a faucet that needs a connected wallet, so the hosted test wallet can pay RUSD tickets only once someone has funded its RUSD channel. Until then guests pay RUSD tickets from their own Fiber wallet.
+- **Passing a ticket on is a link.** Whoever opens it first gets the ticket, so it should go only to the chosen person. The link also carries the payment secret for pay-at-the-door tickets, which the old phone keeps knowing; that secret alone can't get anyone in.
+- **Fair draws are checkable, not trustless.** Anyone can repeat a draw from the published seed, its earlier fingerprint and the first CKB block made after entries closed, with its parent to prove it is the first. But the server sees entries come in and could add its own; it can't choose the block or change the seed. The page checks the numbers but takes the two blocks as given; anyone can look them up by number on the CKB explorer. Entries are capped at 10 per seat.
+- **Withdrawals go to a Fiber wallet only.** The organizer pastes an invoice from their own Fiber wallet; there is no payout to a plain CKB address yet. Each event can send only what it collected, less up to 0.5% (at least 0.01 CKB) held for the network fee.
+- **Payouts leave through the organizer node's own public channel** (1000 test CKB to a public node), not the channel the ticket money arrived in. Nothing moves money between the two, so once about 1000 CKB has been paid out, payouts stop until someone tops that channel up.
+- **A stolen dashboard link can withdraw that event's money.** Organizers should withdraw often.
 - **One channel of 499 test CKB, never topped up.** Money only flows from the demo wallet to the organizer, so after about that much in paid tickets the demo wallet stops working.
 - **One organizer node.** Every event on a Kofa server is paid into the same Fiber node. Organizers only hold their own money if they run their own server and node. The Sell tickets page says so before they create an event.
 - **The public record is our own count.** Fiber payments are private, so nobody can check each one on the chain. Only the channels they move through can be seen there.

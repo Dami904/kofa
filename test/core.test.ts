@@ -63,7 +63,7 @@ describe("buying", () => {
   });
   it("won't accept a cheaper invoice that already exists on the node", async () => {
     const s = setup(), { event } = s.makeEvent(), g = s.guest();
-    s.fiber.inv.set(g.hash, { amount: 1, status: "Received", expires: Infinity });
+    s.fiber.inv.set(g.hash, { amount: 1, status: "Received", expires: Infinity, asset: "CKB" });
     const o = await s.order(event.slug, g);
     await s.app.tick();
     expect(s.app.order(o.id).status).toBe("expired");
@@ -398,13 +398,14 @@ describe("the public record", () => {
     const r = s.app.record();
     const sums = { sold: 3, letIn: 1, locked: 5 * CKB, pending: 0, paid: 5 * CKB, returned: 5 * CKB, lost: 0, refundsOwed: 0 };
     // Exactly these fields: nothing about any one guest may slip into the public record.
-    expect(r.events).toEqual([{ ...sums, slug: event.slug, title: "Test Night", mode: "door", status: "live", startsAt: event.starts_at }]);
+    expect(r.events).toEqual([{ ...sums, slug: event.slug, title: "Test Night", asset: "CKB", mode: "door", status: "live", startsAt: event.starts_at }]);
     expect(r.totals).toEqual(sums);
   });
   it("never counts money from orders that got no ticket", async () => {
     const s = setup(), { event } = s.makeEvent();
     await s.order(event.slug, s.guest()); // an unpaid order is not a sale
-    expect(s.app.record()).toEqual({ events: [], totals: { sold: 0, letIn: 0, locked: 0, pending: 0, paid: 0, returned: 0, lost: 0, refundsOwed: 0 } });
+    const none = { sold: 0, letIn: 0, locked: 0, pending: 0, paid: 0, returned: 0, lost: 0, refundsOwed: 0 };
+    expect(s.app.record()).toEqual({ events: [], totals: none, totalsByAsset: { CKB: none, RUSD: none } });
   });
   it("still counts money that is on its way, or gone", async () => {
     const s = setup(), { event, gate } = s.makeEvent(), a = await s.buy(event.slug), b = await s.buy(event.slug);
