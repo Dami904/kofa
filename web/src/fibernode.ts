@@ -174,7 +174,7 @@ export class BrowserWallet {
    * reserve; an RUSD channel also uses some on-chain CKB to hold the RUSD. */
   async openTab(amount: number, asset: Asset = "CKB") {
     const min = asset === "CKB" ? this.hub.minCkb : (this.hub.minRusd ?? 10);
-    if (!(amount >= min)) throw new Error(asset === "CKB" ? `Put in at least ${min} CKB: about 100 of it is a reserve every channel keeps.` : `Put in at least ${min} RUSD.`);
+    if (!(amount >= min)) throw new Error(asset === "CKB" ? `Move at least ${min} CKB: about 100 of it is set aside while it's open, and comes back to you.` : `Put in at least ${min} RUSD.`);
     const funding_amount = "0x" + (BigInt(Math.floor(amount)) * BigInt(SHANNONS)).toString(16);
     await this.fiber.openChannel({ pubkey: this.hub.pubkey, funding_amount, public: false, ...(asset === "RUSD" ? { funding_udt_type_script: RUSD.script } : {}) });
   }
@@ -219,7 +219,7 @@ export class BrowserWallet {
    * Needs the hub online and nothing locked; `force` closes without the hub, and waits out a delay on chain. */
   async closeTab(asset: Asset = "CKB", force = false) {
     const c = channelIn((await this.fiber.listChannels({ pubkey: this.hub.pubkey })).channels, asset);
-    if (!c) throw new Error("There is no open channel to close.");
+    if (!c) throw new Error("There's nothing to take out.");
     const problem = closeProblem(big(c.offered_tlc_balance), this.paying.size);
     if (problem) throw new Error(problem);
     const close_script = { code_hash: "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8", hash_type: "type", args: lockArgs(this.keys.ckb) };

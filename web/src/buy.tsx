@@ -144,14 +144,14 @@ export function PayPage({ id }: { id: string }) {
             {o.event.asset === "CKB" && (
               <div className="demopay">
                 <strong>Pay from this browser</strong>
-                <p>Your own Fiber wallet, running right here on this device. Set it up once with free test CKB.</p>
+                <p>Use a wallet on this device. Set it up once with free test CKB.</p>
                 <a className="btn line wide" href={`/wallet?pay=${o.id}`}>Pay with my browser wallet</a>
               </div>
             )}
             {o.demoWallet && (
               <div className="demopay">
                 <strong>No Fiber wallet?</strong>
-                <p>Our test wallet can pay this one for you. It's a second Fiber node we run, so you see the real flow.</p>
+                <p>Our test wallet can pay this one for you.</p>
                 <button className="btn go wide" disabled={demo === "sending" || demo === "sent"} onClick={payDemo}>{demo === "sending" ? "Sending…" : demo === "sent" ? "Sent. Waiting for the lock…" : "Pay with the test wallet"}</button>
                 {demo && !["sending", "sent"].includes(demo) && <Notice kind="bad">{demo}</Notice>}
               </div>

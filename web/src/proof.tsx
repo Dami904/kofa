@@ -30,9 +30,9 @@ export function ProofPage() {
   const shown = (q ? d.receipts.filter((r) => r.payment.includes(q)) : d.receipts).slice().reverse().slice(0, 200);
   return (
     <main className="wrap page proof">
-      <PageHead eyebrow="Public proof" title="Every ticket's money, signed" lead="Fiber payments are private, so there's no public transaction to point to. Instead, Kofa signs a receipt every time ticket money moves, and links each to the one before. Your browser just checked them all." />
+      <PageHead eyebrow="Public proof" title="Every ticket's money, signed" lead="Every time ticket money moves, Kofa signs a receipt and links it to the one before. Your browser just checked them all." />
       {check.ok
-        ? <Notice kind="good" title={`${d.receipts.length === 1 ? "1 receipt" : `${d.receipts.length} receipts`} checked in your browser`}>Each receipt carries two signatures from Kofa, ed25519 and the post-quantum ML-DSA-65, and none is missing, changed or out of order. Save the latest digest: if Kofa ever rewrote history, it would no longer match.</Notice>
+        ? <Notice kind="good" title={`${d.receipts.length === 1 ? "1 receipt" : `${d.receipts.length} receipts`} checked in your browser`}>Each one is signed by Kofa, including a signature built to resist future quantum computers, and none is missing, changed or out of order. Save the latest digest: if Kofa ever rewrote history, it would no longer match.</Notice>
         : <Notice kind="bad" title="These receipts don't check out">Receipt {check.seq}: {check.why}. Please tell the people who run this site.</Notice>}
       <section className="panel">
         <dl className="facts">
@@ -43,7 +43,7 @@ export function ProofPage() {
         <p className="fine">Check it yourself without this page: <code>pnpm verify:receipts https://kofa-tickets.vercel.app</code>. Both signatures must hold, so a receipt stays trustworthy even against future quantum computers. Buyers stay anonymous: a receipt names the payment's fingerprint, which only the payer's own wallet can match.</p>
       </section>
       <section className="panel">
-        <label className="field">Find my payment (its hash, from your wallet)<input value={find} placeholder="0x…" onChange={(x) => setFind(x.target.value)} /></label>
+        <label className="field">Find my payment (the payment hash from your wallet)<input value={find} placeholder="0x…" onChange={(x) => setFind(x.target.value)} /></label>
         {shown.length ? <div className="tablewrap"><table className="table">
           <thead><tr><th>#</th><th>What happened</th><th>Amount</th><th>Payment</th><th>Time</th></tr></thead>
           <tbody>{shown.map((r) => <tr key={r.seq}><td>{r.seq}</td><td>{WHAT[r.kind] ?? r.kind}</td><td>{shannons(r.amount, r.asset as "CKB")}</td><td className="mono">{r.payment.slice(0, 10)}…{r.payment.slice(-6)}</td><td>{day(r.at)}, {timeSec(r.at)}</td></tr>)}</tbody>

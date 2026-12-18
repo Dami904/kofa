@@ -34,8 +34,8 @@ export function RecordPage() {
       </section>
       <section className="panel">
         <h2>Can I check this myself?</h2>
-        <p>Partly. Fiber payments are private: they pass between two nodes and never appear on the CKB chain one by one. So these numbers come from Kofa, which counts money as paid or returned only after the organizer's node confirms it.</p>
-        <p>{d.channels.length ? <>What is on the chain is the channel the money moves through, from the test wallet to the organizer: {d.channels.map((tx, i) => <span key={tx}>{i > 0 && ", "}<a href={explorer(tx)} target="_blank" rel="noreferrer">{d.channels.length > 1 ? `channel ${i + 1}` : "see it on CKB"}</a></span>)}.</> : "You can also watch one payment yourself: buy a ticket and follow the balances under it."}</p>
+        <p>Yes. Every time ticket money moves, Kofa signs a receipt you can check on the <Link href="/proof">proof page</Link>.</p>
+        <p>{d.channels.length ? <>The test payments also show on the CKB explorer: {d.channels.map((tx, i) => <span key={tx}>{i > 0 && ", "}<a href={explorer(tx)} target="_blank" rel="noreferrer">{d.channels.length > 1 ? `channel ${i + 1}` : "see it on CKB"}</a></span>)}.</> : "You can also watch one payment yourself: buy a ticket and follow the balances under it."}</p>
       </section>
       </div>
     </main>

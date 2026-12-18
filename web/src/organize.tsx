@@ -54,7 +54,7 @@ export function NewEventPage() {
             <label>How many<input type="number" required min="1" max="10000" value={f.capacity} onChange={set("capacity")} /></label>
             <label>Most per phone<input type="number" required min="1" max="10" value={f.perDevice} onChange={set("perDevice")} /></label>
           </div>
-          {f.asset === "RUSD" && <p className="fine">RUSD is a stablecoin worth one US dollar, so your price doesn't move with CKB. Guests need RUSD in a Fiber wallet. The test wallet pays RUSD only once Kofa's RUSD channel is open.</p>}
+          {f.asset === "RUSD" && <p className="fine">RUSD is a stablecoin worth one US dollar, so your price doesn't move with CKB. Guests need RUSD in a Fiber wallet.</p>}
         </fieldset>
         <fieldset><legend>When do you get paid?</legend>
           <div className="choices">
@@ -77,7 +77,7 @@ export function NewEventPage() {
           </details>
           <label className="tick"><input type="checkbox" checked={f.listed} onChange={(e) => setF({ ...f, listed: e.target.checked })} /><span>Show it on Kofa's home page<small>Untick for a private event. Anyone with the link can still buy.</small></span></label>
         </fieldset>
-        <Notice title="Where your ticket money goes">This is a testnet site, so every event is paid into one Fiber node that Kofa runs, not your own wallet. To be paid directly, run your own copy of Kofa.</Notice>
+        <Notice title="Where your ticket money goes">Money you collect waits for you on your event's page, where you can send it to your own wallet.</Notice>
         {problem && <Notice kind="bad">{problem}</Notice>}
         <button className="btn go big" disabled={busy || tooFar}>{busy ? "Creating…" : "Create event"}</button>
       </form>
@@ -141,7 +141,7 @@ export function ManagePage({ slug }: { slug: string }) {
       {error && <Notice kind="bad">Couldn't refresh: {error.message}</Notice>}
       {problem && <Notice kind="bad">{problem}</Notice>}
       {d.alerts.map((a) => { const [t, x] = ALERT[a.kind](a, e.asset ?? "CKB"); return <Notice key={a.kind} kind="bad" title={t}>{x}</Notice>; })}
-      {!d.node && <Notice kind="bad" title="The payment node isn't answering">Ticket sales are paused. Guests can still come in, and their payments are collected once it's back.</Notice>}
+      {!d.node && <Notice kind="bad" title="Payments are paused">Ticket sales are paused for now. Guests can still come in, and their payments are collected once it's back.</Notice>}
 
       <div className="tiles">
         <div className="tile"><span>Sold</span><b>{d.sold}<small> / {e.capacity}</small></b><em>{d.unpaidHolds ? `${d.unpaidHolds} paying now` : " "}</em></div>
@@ -250,7 +250,7 @@ function Invites({ slug, h, have, live }: { slug: string; h: Record<string, stri
         <button className="btn" disabled={busy || !Number(n)}>{busy ? "Making…" : "Make codes"}</button>
       </form>}
       {err && <Notice kind="bad">{err}</Notice>}
-      {made.length > 0 && <Notice kind="good" title="Save these now" action={<Copy text={made.join("\n")}>Copy all</Copy>}>Kofa keeps only their fingerprints, so this list won't be shown again.<pre className="mono codes">{made.join("\n")}</pre></Notice>}
+      {made.length > 0 && <Notice kind="good" title="Save these now" action={<Copy text={made.join("\n")}>Copy all</Copy>}>These won't be shown again.<pre className="mono codes">{made.join("\n")}</pre></Notice>}
     </section>
   );
 }

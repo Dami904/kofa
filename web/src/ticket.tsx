@@ -26,7 +26,7 @@ function Balances() {
       <p><span>Test wallet</span><b>{ckb(Math.round(data.guestCkb * 100) / 100)}</b></p>
       <p className="lk"><span>Locked</span><b>{ckb(Math.round(data.lockedCkb * 100) / 100)}</b></p>
       <p><span>Organizer</span><b>{ckb(Math.round(data.organizerCkb * 100) / 100)}</b></p>
-      <small>Live from the two Fiber nodes, for every ticket bought with the test wallet.{data.channelTxs.length > 0 && <> Opened on CKB: {data.channelTxs.map((tx, i) => <a key={tx} href={explorer(tx)} target="_blank" rel="noreferrer">{i ? `, channel ${i + 1}` : data.channelTxs.length > 1 ? "channel 1" : "see the channel"}</a>)}</>}</small>
+      <small>Live balances for tickets bought with the test wallet.{data.channelTxs.length > 0 && <> {data.channelTxs.map((tx, i) => <a key={tx} href={explorer(tx)} target="_blank" rel="noreferrer">{i ? `, ${i + 1}` : "See it on the CKB explorer"}</a>)}</>}</small>
     </div>
   );
 }
@@ -200,7 +200,7 @@ export function TicketPage({ id }: { id: string }) {
         <aside className="ticket-side">
           <Door open={t.status === "used"} sign={sign} />
           <p className="where-money">
-            {t.payment === "lost" ? `The organizer's node couldn't collect your ${ckb(t.amountCkb, t.event.asset)}. A payment that isn't collected goes back to the wallet that sent it.` : t.status === "used" ? (paid ? `The organizer has your ${ckb(t.amountCkb, t.event.asset)}.` : "") : back ? "The lock is open. The money is yours again." : t.event.mode === "door" ? `Your ${ckb(t.amountCkb, t.event.asset)} is locked, not spent. It goes to the organizer when this is scanned, or back to you if the event doesn't happen.` : `The organizer has your ${ckb(t.amountCkb, t.event.asset)}.`}
+            {t.payment === "lost" ? `Your ${ckb(t.amountCkb, t.event.asset)} wasn't collected, so it goes back to the wallet that paid it.` : t.status === "used" ? (paid ? `The organizer has your ${ckb(t.amountCkb, t.event.asset)}.` : "") : back ? "The money is yours again." : t.event.mode === "door" ? `Your ${ckb(t.amountCkb, t.event.asset)} is locked, not spent. It goes to the organizer when this is scanned, or back to you if the event doesn't happen.` : `The organizer has your ${ckb(t.amountCkb, t.event.asset)}.`}
           </p>
           <Balances />
         </aside>

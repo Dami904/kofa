@@ -76,13 +76,13 @@ function Events() {
 }
 
 const PATH: [string, string, string][] = [
-  ["1", "Get a ticket", "Pick an event and pay. Your money is locked in a Fiber channel, not handed over."],
+  ["1", "Get a ticket", "Pick an event and pay. Your money is locked, not handed over."],
   ["2", "Show it at the door", "Your phone shows a code that changes every 30 seconds. Gate staff scan it."],
   ["3", "The money moves", "The scan releases your payment to the organizer. No show, no payment: it comes back."],
 ];
 
 const QUESTIONS: [string, string][] = [
-  ["Can the organizer take my money early?", "Not with pay at the door. The payment opens only with a secret your phone made, and your phone shows it only inside the ticket QR. Until you open your ticket at the gate, neither the organizer nor Kofa has it."],
+  ["Can the organizer take my money early?", "Not with pay at the door. Your payment can only be collected when your ticket is scanned at the gate."],
   ["What if I can't make it?", "With pay at the door, open your ticket and hand it back: the money returns right away and the seat goes to someone else. If you forget, it comes back after the event. Organizers who don't want that can choose Pay now instead, and the event page always says which one it is."],
   ["What if the event is cancelled?", "Every unused payment is let go in one press, usually within seconds. With Pay now, the organizer has your money already and must refund you themself."],
   ["What if Kofa goes offline?", "The lock has its own end date. If nobody collects the payment, your wallet gets it back by itself, within 14 days at the very most."],
@@ -131,7 +131,7 @@ export function Home() {
           <p className="eyebrow">At the gate</p>
           <h2>At the gate</h2>
           <div className="boxes">
-            <article className="box wide"><div><h3>A ticket that won't screenshot</h3><p>The QR changes every 30 seconds and is signed by the phone that bought it. A picture sent to a friend is out of date before they reach the gate.</p></div><LiveCode /></article>
+            <article className="box wide"><div><h3>A ticket that won't screenshot</h3><p>The QR changes every 30 seconds. A screenshot sent to a friend won't work at the gate.</p></div><LiveCode /></article>
             <article className="box"><h3>A clear yes or no</h3><p>Gate staff see one big answer. Two phones scanning the same ticket at once still let in one person.</p><GateMini /></article>
             <article className="box"><h3>A link for the gate only</h3><p>Staff open a link, not your account. It checks people in and does nothing else. Switch it off whenever you like.</p><div className="mini links"><p><span>Main gate</span><b>On</b></p><p><span>Back door</span><s>Off</s></p></div></article>
             <article className="box wide"><div><h3>Cancel without the refund queue</h3><p>One press lets go of every unused payment. You never held the money, so there is nothing to send back.</p></div><div className="mini refunds" aria-hidden="true">{[5, 5, 5, 5].map((n, i) => <p key={i}><span>Guest {i + 1}</span><b>{n} CKB back</b></p>)}</div></article>
